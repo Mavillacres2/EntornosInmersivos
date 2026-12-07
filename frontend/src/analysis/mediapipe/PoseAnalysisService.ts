@@ -1,3 +1,5 @@
+import { visionImage } from "./VisionVideo";
+import type { VisionVideo } from "./VisionVideo";
 import { VISION_CONFIG } from "../config/AnalysisConfig";
 import { PoseLandmarker } from "@mediapipe/tasks-vision";
 import type { NormalizedLandmark } from "@mediapipe/tasks-vision";
@@ -61,13 +63,13 @@ export class PoseAnalysisService {
     }
   }
 
-  analyze(video: HTMLVideoElement, timestampMs: number): PoseAnalysisResult {
+  analyze(video: VisionVideo, timestampMs: number): PoseAnalysisResult {
     if (!this.landmarker) {
       return unavailablePose("Pose Landmarker no inicializado.");
     }
 
     if (
-      video.readyState < HTMLMediaElement.HAVE_CURRENT_DATA ||
+      video.readyState < 2 ||
       video.videoWidth <= 0 ||
       video.videoHeight <= 0
     ) {
@@ -79,7 +81,7 @@ export class PoseAnalysisService {
     this.lastTimestampMs = monotonicTimestamp;
 
     try {
-      const result = this.landmarker.detectForVideo(video, monotonicTimestamp);
+      const result = this.landmarker.detectForVideo(visionImage(video), monotonicTimestamp);
       const landmarks = result.landmarks[0];
 
       if (!landmarks) {

@@ -137,7 +137,7 @@ describe("analysis camera scheduler", () => {
 
     const checkPromise = manager.checkCameraPosition(1);
 
-    await Promise.resolve();
+    await vi.waitFor(() => expect(callbacks.size).toBe(1));
     expect(cancelAnimationFrame).toHaveBeenCalledTimes(1);
     expect(callbacks.size).toBe(1);
 

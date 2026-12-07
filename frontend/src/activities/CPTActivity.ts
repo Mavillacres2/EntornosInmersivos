@@ -7,6 +7,7 @@ import type { Mesh, Scene } from "@babylonjs/core";
 
 import { CPTDistractorManager } from "../distractors/CPTDistractorManager";
 import { CPTMetricsManager } from "../metrics/CPTMetricsManager";
+import { CPTVisuals } from "./CPTVisuals";
 import type { ActivityTelemetrySink } from "../analysis/synchronization/ActivityContextAdapter";
 import {
   CPTActivityState,
@@ -41,6 +42,8 @@ export class CPTActivity {
   private readonly telemetry: ActivityTelemetrySink | null;
   private readonly handleKeyDownBound: (event: KeyboardEvent) => void;
 
+  private readonly visuals: CPTVisuals;
+
   private state: CPTActivityState = CPTActivityState.Instructions;
   private practiceSequence: string[] = [];
   private currentPracticeTrialNumber = 0;
@@ -71,6 +74,7 @@ export class CPTActivity {
     this.config = options.config;
     this.telemetry = options.telemetry ?? null;
     this.handleKeyDownBound = (event) => this.handleKeyDown(event);
+    this.visuals = new CPTVisuals(this.scene, () => this.ensureScreenTexture(), this.config.targetLetter, this.config.interStimulusIntervalMs);
   }
 
   showInstructions(): void {
@@ -92,6 +96,7 @@ export class CPTActivity {
     this.cleanupTimers();
     this.unregisterInputHandlers();
     this.distractorManager.dispose();
+    this.visuals.dispose();
     this.disposeScreenUi();
   }
 
@@ -173,6 +178,7 @@ export class CPTActivity {
       this.interTrialTimeoutId = null;
       this.beginNextPracticeTrial();
     }, this.config.interStimulusIntervalMs);
+    if (reason === "response") this.visuals.sendLetter(stimulus);
   }
 
   private finishPractice(): void {
@@ -341,6 +347,7 @@ export class CPTActivity {
       this.interTrialTimeoutId = null;
       this.beginOfficialTrial();
     }, this.config.interStimulusIntervalMs);
+    if (reason === "response" && completedTrial) this.visuals.sendLetter(completedTrial.stimulus);
   }
 
   private endCurrentBlock(): void {
@@ -607,67 +614,11 @@ export class CPTActivity {
     this.blockTimerId = null;
   }
 
-  private renderTextScreen(title: string, lines: string[]): void {
-    const texture = this.ensureScreenTexture();
-    const context = texture.getContext() as unknown as CanvasRenderingContext2D;
-    const width = texture.getSize().width;
-    const height = texture.getSize().height;
+  private renderTextScreen(title: string, lines: string[]): void { this.visuals.text(title, lines); }
 
-    this.paintScreenBackground(context, width, height);
-    context.textAlign = "center";
-    context.textBaseline = "middle";
-    context.fillStyle = "#eaffff";
-    context.font = "800 112px Arial";
-    context.fillText(title, width / 2, 160);
+  private renderCountdown(secondsRemaining: number): void { this.visuals.countdown(secondsRemaining); }
 
-    context.font = "500 58px Arial";
-    context.fillStyle = "#dff7f3";
-
-    const wrappedLines = lines.flatMap((line) =>
-      this.wrapText(context, line, width - 260)
-    );
-    const lineHeight = 78;
-    const firstLineY = 330;
-
-    wrappedLines.slice(0, 6).forEach((line, index) => {
-      context.fillText(line, width / 2, firstLineY + index * lineHeight);
-    });
-
-    texture.update();
-  }
-
-  private renderCountdown(secondsRemaining: number): void {
-    const texture = this.ensureScreenTexture();
-    const context = texture.getContext() as unknown as CanvasRenderingContext2D;
-    const width = texture.getSize().width;
-    const height = texture.getSize().height;
-
-    this.paintScreenBackground(context, width, height);
-    context.textAlign = "center";
-    context.textBaseline = "middle";
-    context.fillStyle = "#eaffff";
-    context.font = "800 110px Arial";
-    context.fillText("Comenzamos en", width / 2, 210);
-    context.fillStyle = "#8df5e2";
-    context.font = "900 330px Arial";
-    context.fillText(String(secondsRemaining), width / 2, height / 2 + 120);
-    texture.update();
-  }
-
-  private renderStimulusLetter(letter: string): void {
-    const texture = this.ensureScreenTexture();
-    const context = texture.getContext() as unknown as CanvasRenderingContext2D;
-    const width = texture.getSize().width;
-    const height = texture.getSize().height;
-
-    this.paintScreenBackground(context, width, height);
-    context.textAlign = "center";
-    context.textBaseline = "middle";
-    context.fillStyle = "#f7fffb";
-    context.font = "900 540px Arial";
-    context.fillText(letter, width / 2, height / 2 + 20);
-    texture.update();
-  }
+  private renderStimulusLetter(letter: string): void { this.visuals.letter(letter); }
 
   private renderFinishedScreen(results: CPTSessionResult): void {
     this.renderTextScreen("Actividad completada", [
@@ -678,15 +629,7 @@ export class CPTActivity {
     ]);
   }
 
-  private clearScreen(): void {
-    const texture = this.ensureScreenTexture();
-    const context = texture.getContext() as unknown as CanvasRenderingContext2D;
-    const width = texture.getSize().width;
-    const height = texture.getSize().height;
-
-    this.paintScreenBackground(context, width, height);
-    texture.update();
-  }
+  private clearScreen(): void { this.visuals.blank(); }
 
   private ensureScreenTexture(): DynamicTexture {
     if (this.screenTexture) {
@@ -723,53 +666,9 @@ export class CPTActivity {
     return texture;
   }
 
-  private paintScreenBackground(
-    context: CanvasRenderingContext2D,
-    width: number,
-    height: number
-  ): void {
-    context.clearRect(0, 0, width, height);
-    context.fillStyle = "#061820";
-    context.fillRect(0, 0, width, height);
-    context.strokeStyle = "rgba(141, 245, 226, 0.36)";
-    context.lineWidth = 16;
-    context.strokeRect(46, 46, width - 92, height - 92);
-    context.strokeStyle = "rgba(255, 255, 255, 0.08)";
-    context.lineWidth = 4;
-    context.strokeRect(96, 96, width - 192, height - 192);
-  }
 
-  private wrapText(
-    context: CanvasRenderingContext2D,
-    text: string,
-    maxWidth: number
-  ): string[] {
-    const words = text.split(" ");
-    const lines: string[] = [];
-    let currentLine = "";
 
-    words.forEach((word) => {
-      const testLine = currentLine ? `${currentLine} ${word}` : word;
-      const width = context.measureText(testLine).width;
 
-      if (width <= maxWidth) {
-        currentLine = testLine;
-        return;
-      }
-
-      if (currentLine) {
-        lines.push(currentLine);
-      }
-
-      currentLine = word;
-    });
-
-    if (currentLine) {
-      lines.push(currentLine);
-    }
-
-    return lines;
-  }
 
   private disposeScreenUi(): void {
     this.screenMaterial?.dispose();
