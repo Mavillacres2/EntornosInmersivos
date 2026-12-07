@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from "vitest";
 
 import type { AnalysisConfig } from "../config/AnalysisConfig";
-import { MediaPipeManager } from "../mediapipe/MediaPipeManager";
+import { MediaPipeRuntime as MediaPipeManager } from "../mediapipe/MediaPipeRuntime";
 
 describe("MediaPipeManager performance scheduling", () => {
   it("alterna Face y Pose en CAM1 y conserva landmarks sin repetir eventos", () => {

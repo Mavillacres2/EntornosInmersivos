@@ -1,0 +1,46 @@
+import { afterEach, describe, expect, it, vi } from "vitest";
+import { ANALYSIS_CONFIG } from "../config/AnalysisConfig";
+import { ActivityContextAdapter } from "../synchronization/ActivityContextAdapter";
+import { BehaviorTrackingManager } from "../tracking/BehaviorTrackingManager";
+import type { UpperBodyAnalysisFrame } from "../types/AnalysisTypes";
+
+function setup(){
+  let nextId=0;const callbacks=new Map<number,FrameRequestCallback>();
+  vi.stubGlobal("window",{requestAnimationFrame:(callback:FrameRequestCallback)=>{callbacks.set(++nextId,callback);return nextId;},cancelAnimationFrame:(id:number)=>callbacks.delete(id)});
+  const adapter=new ActivityContextAdapter();adapter.startSession("session-1",0);adapter.setScenario("classroom","go-no-go","attempt-1");
+  let resolve!:(frame:UpperBodyAnalysisFrame)=>void;
+  const pending=new Promise<UpperBodyAnalysisFrame>(done=>{resolve=done;});
+  const media={initialize:async()=>{},resetUpperBodyAnalysis:vi.fn(),resetBodyAnalysis:vi.fn(),analyzeUpperBodyStaggered:vi.fn(()=>pending)};
+  const sink={start:vi.fn(),recordFeatures:vi.fn(),recordBehaviorEvent:vi.fn()};
+  const video={srcObject:{},videoWidth:640,videoHeight:480};
+  const manager=new BehaviorTrackingManager(ANALYSIS_CONFIG,{getVideoElement:()=>video} as never,media as never,sink as never,adapter);
+  const fire=()=>{const [id,callback]=[...callbacks.entries()][0]!;callbacks.delete(id);callback(1000);};
+  const frame:UpperBodyAnalysisFrame={timestampMs:1000,headOrientation:null,faceLandmarks:null,faceDetected:false,faceUpdated:false,poseLandmarks:null,poseUpdated:false,quality:"unavailable"};
+  return {callbacks,adapter,resolve,media,sink,manager,fire,frame};
+}
+afterEach(()=>vi.unstubAllGlobals());
+
+describe("asynchronous analysis lifecycle",()=>{
+  it("no acumula fotogramas y conserva el contexto capturado aunque cambie el escenario antes de responder",async()=>{
+    const test=setup();test.manager.start();test.fire();
+    expect(test.media.analyzeUpperBodyStaggered).toHaveBeenCalledOnce();expect(test.callbacks.size).toBe(0);
+    test.adapter.setScenario("space-station","cpt","attempt-2");test.resolve(test.frame);
+    await vi.waitFor(()=>expect(test.callbacks.size).toBe(1));
+    expect(test.sink.recordFeatures).toHaveBeenCalledWith(expect.any(Object),expect.objectContaining({scenarioId:"classroom",attemptId:"attempt-1",elapsedSessionTimeMs:1000}),expect.any(String));
+    test.manager.stop();expect(test.callbacks.size).toBe(0);
+  });
+
+  it("descarta una inferencia pendiente al pausar y no crea un segundo bucle al reanudar",async()=>{
+    const test=setup();test.manager.start();test.fire();test.manager.pause();test.manager.resume();
+    expect(test.callbacks.size).toBe(1);test.resolve(test.frame);
+    await Promise.resolve();await Promise.resolve();await Promise.resolve();
+    expect(test.sink.recordFeatures).not.toHaveBeenCalled();expect(test.callbacks.size).toBe(1);test.manager.stop();
+  });
+
+  it("el preview detenido no entrega detecciones antiguas ni vuelve a programarse",async()=>{
+    const test=setup(),listener=vi.fn();await test.manager.startCameraPreview(listener);test.fire();
+    test.manager.stopCameraPreview();test.resolve(test.frame);
+    await Promise.resolve();await Promise.resolve();await Promise.resolve();
+    expect(listener).not.toHaveBeenCalled();expect(test.callbacks.size).toBe(0);test.manager.stop();
+  });
+});

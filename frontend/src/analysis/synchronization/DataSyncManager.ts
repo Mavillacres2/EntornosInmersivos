@@ -93,8 +93,8 @@ export class DataSyncManager {
     }, 4000);
   }
 
-  recordFeatures(features: SynchronizedFeatures): void {
-    const context = this.adapter.getContext();
+  recordFeatures(features: SynchronizedFeatures, contextOverride?: ActivityContext, capturedAt?: string): void {
+    const context = contextOverride ?? this.adapter.getContext();
 
     if (!context.sessionId) {
       return;
@@ -105,7 +105,7 @@ export class DataSyncManager {
       sampleId: crypto.randomUUID(),
       sessionId: context.sessionId,
       elapsedMs: context.elapsedSessionTimeMs,
-      capturedAt: new Date().toISOString(),
+      capturedAt: capturedAt ?? new Date().toISOString(),
       scenarioId: context.scenarioId,
       activityId: context.activityId,
       activityState: context.activityState,

@@ -9,6 +9,7 @@ import type { Mesh, Scene, TransformNode } from "@babylonjs/core";
 
 import { DistractorManager } from "../distractors/DistractorManager";
 import { MetricsManager } from "../metrics/MetricsManager";
+import { drawGoNoGoBoard, drawGoNoGoButton, GoNoGoVisuals } from "./GoNoGoVisuals";
 import type { ActivityTelemetrySink } from "../analysis/synchronization/ActivityContextAdapter";
 import {
   ActivityState,
@@ -49,6 +50,7 @@ export class GoNoGoActivity {
   private readonly config: GoNoGoSessionConfig;
   private readonly telemetry: ActivityTelemetrySink | null;
   private readonly handleKeyDownBound: (event: KeyboardEvent) => void;
+  private readonly visuals: GoNoGoVisuals;
 
   private state: ActivityState = ActivityState.Instructions;
   private practiceSequence: StimulusType[] = [];
@@ -85,6 +87,7 @@ export class GoNoGoActivity {
     this.config = options.config;
     this.telemetry = options.telemetry ?? null;
     this.handleKeyDownBound = (event) => this.handleKeyDown(event);
+    this.visuals = new GoNoGoVisuals(this.scene, this.stimulusAnchor, this.config.interStimulusIntervalMs);
   }
 
   showInstructions(): void {
@@ -125,6 +128,7 @@ export class GoNoGoActivity {
     this.distractorManager.dispose();
     this.disposeStimulus();
     this.disposeBoardUi();
+    this.visuals.dispose();
     document.getElementById("information")?.remove();
   }
 
@@ -209,6 +213,7 @@ export class GoNoGoActivity {
       this.interTrialTimeoutId = null;
       this.beginNextPracticeTrial();
     }, this.config.interStimulusIntervalMs);
+    if (reason === "response") this.visuals.collect(stimulusType);
   }
 
   private finishPractice(): void {
@@ -385,6 +390,7 @@ export class GoNoGoActivity {
       this.interTrialTimeoutId = null;
       this.beginOfficialTrial();
     }, this.config.interStimulusIntervalMs);
+    if (reason === "response") this.visuals.collect(stimulusType);
   }
 
   private endCurrentBlock(): void {
@@ -601,6 +607,7 @@ export class GoNoGoActivity {
   }
 
   private createStimulus(stimulusType: StimulusType): void {
+    this.visuals.prepareStimulus();
     this.disposeStimulus();
 
     const stimulus = MeshBuilder.CreateSphere(
@@ -663,6 +670,7 @@ export class GoNoGoActivity {
   }
 
   private resetRuntimeState(): void {
+    this.visuals.clearResponse();
     this.practiceSequence = [];
     this.currentPracticeTrialNumber = 0;
     this.currentBlockIndex = 0;
@@ -791,42 +799,13 @@ export class GoNoGoActivity {
   }
 
   private renderBoardPanel(content: BoardPanelContent): void {
+    this.visuals.setPhase(this.state);
     const texture = this.ensureBoardPanel();
     const context = texture.getContext() as unknown as CanvasRenderingContext2D;
     const width = texture.getSize().width;
     const height = texture.getSize().height;
 
-    context.clearRect(0, 0, width, height);
-    context.fillStyle = "#0b3b29";
-    context.fillRect(0, 0, width, height);
-
-    context.strokeStyle = "rgba(255, 255, 255, 0.14)";
-    context.lineWidth = 10;
-    context.strokeRect(28, 28, width - 56, height - 56);
-
-    context.textAlign = "center";
-    context.textBaseline = "middle";
-    context.fillStyle = "#f5fff7";
-    context.font = "700 106px Arial";
-    context.fillText(content.title, width / 2, 116);
-
-    context.font = "400 64px Arial";
-
-    const wrappedLines = content.lines.flatMap((line) =>
-      this.wrapText(context, line, width - 240)
-    );
-    const lineHeight = 84;
-    const firstLineY = content.countdown ? 248 : 258;
-
-    wrappedLines.slice(0, content.countdown ? 3 : 5).forEach((line, index) => {
-      context.fillText(line, width / 2, firstLineY + index * lineHeight);
-    });
-
-    if (content.countdown) {
-      context.font = "800 232px Arial";
-      context.fillStyle = "#f4d35e";
-      context.fillText(content.countdown, width / 2, height - 212);
-    }
+    drawGoNoGoBoard(context, width, height, content, this.state);
 
     texture.update();
 
@@ -891,17 +870,7 @@ export class GoNoGoActivity {
     const width = buttonTexture.getSize().width;
     const height = buttonTexture.getSize().height;
 
-    context.clearRect(0, 0, width, height);
-    context.fillStyle = "#f6f0d8";
-    context.fillRect(0, 0, width, height);
-    context.strokeStyle = "#f4d35e";
-    context.lineWidth = 12;
-    context.strokeRect(10, 10, width - 20, height - 20);
-    context.fillStyle = "#15392c";
-    context.font = "700 76px Arial";
-    context.textAlign = "center";
-    context.textBaseline = "middle";
-    context.fillText(label, width / 2, height / 2);
+    drawGoNoGoButton(context, width, height, label);
     buttonTexture.update();
 
     if (!this.boardButton) {
@@ -931,7 +900,9 @@ export class GoNoGoActivity {
       this.scene
     );
 
+    texture.hasAlpha = true;
     material.diffuseTexture = texture;
+    material.useAlphaFromDiffuseTexture = true;
     material.emissiveColor = new Color3(0.95, 0.92, 0.74);
     material.specularColor = new Color3(0, 0, 0);
     material.backFaceCulling = false;
@@ -964,38 +935,6 @@ export class GoNoGoActivity {
     this.boardButton.actionManager?.dispose();
     this.boardButton.actionManager = null;
     this.boardButton.setEnabled(false);
-  }
-
-  private wrapText(
-    context: CanvasRenderingContext2D,
-    text: string,
-    maxWidth: number
-  ): string[] {
-    const words = text.split(" ");
-    const lines: string[] = [];
-    let currentLine = "";
-
-    words.forEach((word) => {
-      const testLine = currentLine ? `${currentLine} ${word}` : word;
-      const width = context.measureText(testLine).width;
-
-      if (width <= maxWidth) {
-        currentLine = testLine;
-        return;
-      }
-
-      if (currentLine) {
-        lines.push(currentLine);
-      }
-
-      currentLine = word;
-    });
-
-    if (currentLine) {
-      lines.push(currentLine);
-    }
-
-    return lines;
   }
 
   private disposeBoardUi(): void {

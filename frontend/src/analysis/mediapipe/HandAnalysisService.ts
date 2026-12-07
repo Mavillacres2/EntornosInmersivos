@@ -1,3 +1,5 @@
+import { visionImage } from "./VisionVideo";
+import type { VisionVideo } from "./VisionVideo";
 import { HandLandmarker } from "@mediapipe/tasks-vision";
 import { VISION_CONFIG } from "../config/AnalysisConfig";
 import type { HandDetection } from "../types/AnalysisTypes";
@@ -27,11 +29,11 @@ export class HandAnalysisService {
     }
   }
 
-  analyze(video: HTMLVideoElement, timestamp: number): HandDetection[] {
+  analyze(video: VisionVideo, timestamp: number): HandDetection[] {
     if (!this.model || video.readyState < 2 || !video.videoWidth || !video.videoHeight) return [];
     this.lastTimestamp = Math.max(timestamp, this.lastTimestamp + 0.001);
     try {
-      const result = this.model.detectForVideo(video, this.lastTimestamp);
+      const result = this.model.detectForVideo(visionImage(video), this.lastTimestamp);
       this.error = null;
       const hands: HandDetection[] = [];
       result.landmarks.forEach((points, index) => {

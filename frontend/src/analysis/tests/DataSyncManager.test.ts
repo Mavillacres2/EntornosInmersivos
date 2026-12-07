@@ -14,6 +14,24 @@ import type { AnalysisSessionManager } from "../tracking/AnalysisSessionManager"
 import type { BehaviorEvent } from "../types/BehaviorTypes";
 
 describe("DataSyncManager", () => {
+  it("guarda el tiempo y el contexto de captura cuando una detección asíncrona llega después de cambiar de actividad", async () => {
+    const sendBehaviorBatch = vi.fn(async (_id: string, _samples: BehaviorSample[]) => undefined);
+    const adapter = new ActivityContextAdapter();
+    adapter.startSession("session-1", 1000);
+    adapter.setScenario("classroom", "go-no-go", "attempt-1");
+    const context = adapter.getContext(1250);
+    adapter.setScenario("space-station", "cpt", "attempt-2");
+    const manager = new DataSyncManager(adapter,
+      { sendBehaviorBatch, sendEventBatch: async () => undefined } as unknown as AnalysisApiClient,
+      { ensureRemoteSession: async () => true, getSession: () => ({ sessionId: "session-1" }) } as unknown as AnalysisSessionManager,
+      ANALYSIS_CONFIG);
+    manager.recordFeatures({head:unavailableHeadFeatures(),trunk:unavailableTrunkFeatures(),
+      fullBody:unavailableFullBodyFeatures(),motorActivity:unavailableMovementFeatures(),
+      performance:{upperAnalysisFps:8,fullBodyAnalysisFps:4,renderFps:60}},context,"2026-12-06T05:00:00.000Z");
+    expect(await manager.flushFinal()).toBe(true);
+    expect(sendBehaviorBatch.mock.calls[0]?.[1][0]).toMatchObject({scenarioId:"classroom",attemptId:"attempt-1",elapsedMs:250,capturedAt:"2026-12-06T05:00:00.000Z"});
+    manager.dispose();
+  });
   it('only completes after server acceptance, retries one queued result and preserves attempt identity',async()=>{
     let accept=false;const sent:unknown[]=[];
     const adapter=new ActivityContextAdapter();adapter.startSession('session-1',performance.now());adapter.setScenario('classroom','go-no-go','attempt-1');

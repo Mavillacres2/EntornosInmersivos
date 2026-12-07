@@ -1,3 +1,5 @@
+import { visionImage } from "./VisionVideo";
+import type { VisionVideo } from "./VisionVideo";
 import { FaceLandmarker } from "@mediapipe/tasks-vision";
 import type {
   FaceLandmarkerResult,
@@ -42,13 +44,13 @@ export class FaceAnalysisService {
   }
 
   analyze(
-    video: HTMLVideoElement,
+    video: VisionVideo,
     timestampMs: number,
     _includeDebugLandmarks = false
   ): FaceAnalysisFrame {
     if (
       !this.landmarker ||
-      video.readyState < HTMLMediaElement.HAVE_CURRENT_DATA ||
+      video.readyState < 2 ||
       video.videoWidth <= 0 ||
       video.videoHeight <= 0
     ) {
@@ -61,7 +63,7 @@ export class FaceAnalysisService {
     if (video.currentTime === this.lastVideoTime) return this.unavailable();
     this.lastVideoTime = video.currentTime;
     try {
-      const result = this.landmarker.detectForVideo(video, monotonicTimestamp);
+      const result = this.landmarker.detectForVideo(visionImage(video), monotonicTimestamp);
       const raw = result.faceLandmarks[0];
       if (!raw?.length || raw.some(p => ![p.x, p.y, p.z].every(Number.isFinite))) return this.unavailable();
       const orientation = this.readTransformation(result);

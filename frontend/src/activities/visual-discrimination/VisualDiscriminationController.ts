@@ -11,6 +11,7 @@ import type { ActivityTelemetrySink } from "../../analysis/synchronization/Activ
 import { FaceStimulusGenerator } from "./FaceStimulusGenerator";
 import { TrialLogger } from "./TrialLogger";
 import { TrialScheduler } from "./TrialScheduler";
+import { VisualDiscriminationVisuals } from "./VisualDiscriminationVisuals";
 import type {
   FaceFeatures,
   FaceIndex,
@@ -59,6 +60,8 @@ export class VisualDiscriminationController {
     this.handlePointerDown();
   };
 
+  private readonly visuals: VisualDiscriminationVisuals;
+
   private state: VisualDiscriminationState = "instructions";
   private sessionId = "";
   private practiceTrials: ScheduledTrial[] = [];
@@ -93,6 +96,7 @@ export class VisualDiscriminationController {
     this.onFinished = options.onFinished ?? null;
     this.onReturnToMenu = options.onReturnToMenu ?? null;
     this.telemetry = options.telemetry ?? null;
+    this.visuals = new VisualDiscriminationVisuals(this.scene, () => this.ensureScreenTexture(), this.config.itiMinMs, this.config.inputMode);
   }
 
   showInstructions(): void {
@@ -119,6 +123,7 @@ export class VisualDiscriminationController {
     this.removeFrameTelemetry();
     this.distractorManager.dispose();
     this.disposeHitBoxes();
+    this.visuals.dispose();
     this.disposeScreen();
     this.reticle?.remove();
     this.reticle = null;
@@ -186,6 +191,7 @@ export class VisualDiscriminationController {
       this.telemetry?.onStateChange(this.state);
       this.beginNextPracticeTrial();
     }, 900);
+    if (reason === "response" && selectedIndex !== null) this.visuals.select(selectedIndex, true);
   }
 
   private finishPractice(): void {
@@ -371,6 +377,7 @@ export class VisualDiscriminationController {
       this.itiTimeoutId = null;
       this.beginNextOfficialTrial();
     }, this.getJitteredIti());
+    if (reason === "response" && selectedIndex !== null) this.visuals.select(selectedIndex, false);
   }
 
   private endCurrentBlock(): void {
@@ -548,39 +555,10 @@ export class VisualDiscriminationController {
     this.currentFaceSet = null;
   }
 
-  private renderTextScreen(title: string, lines: string[]): void {
-    const texture = this.ensureScreenTexture();
-    const context = texture.getContext() as unknown as CanvasRenderingContext2D;
-    const width = texture.getSize().width;
-    const height = texture.getSize().height;
-
-    this.paintBackground(context, width, height);
-    context.textAlign = "center";
-    context.textBaseline = "middle";
-    context.fillStyle = "#f8fbf2";
-    let titleSize = 88;
-    context.font = `800 ${titleSize}px Arial`;
-    while (titleSize > 48 && context.measureText(title).width > width - 240) {
-      titleSize -= 2;
-      context.font = `800 ${titleSize}px Arial`;
-    }
-    context.fillText(title, width / 2, 140);
-    context.fillStyle = "#e8f4ee";
-    context.font = "500 48px Arial";
-
-    const wrapped = lines.flatMap((line) => this.wrapText(context, line, width - 240));
-
-    wrapped.slice(0, 7).forEach((line, index) => {
-      const isCountdownNumber = lines.length === 2 && index === 1;
-
-      context.font = isCountdownNumber ? "900 230px Arial" : "500 48px Arial";
-      context.fillStyle = isCountdownNumber ? "#e6c864" : "#e8f4ee";
-      context.fillText(line, width / 2, 290 + index * (isCountdownNumber ? 160 : 70));
-    });
-    texture.update();
-  }
+  private renderTextScreen(title: string, lines: string[]): void { this.visuals.text(title, lines, this.state); }
 
   private renderFaceTrial(faceSet: FaceSet): void {
+    this.visuals.stop();
     const texture = this.ensureScreenTexture();
     const context = texture.getContext() as unknown as CanvasRenderingContext2D;
     const width = texture.getSize().width;
@@ -591,7 +569,8 @@ export class VisualDiscriminationController {
     context.textBaseline = "middle";
     context.fillStyle = "#f9fbf5";
     context.font = "800 74px Arial";
-    context.fillText("ENCUENTRA LA CARA DIFERENTE", width / 2, 118);
+    context.fillText("ENCUENTRA LA CARA DIFERENTE", width / 2, 170);
+    this.visuals.drawChoiceFrames(context, FACE_X_POSITIONS);
 
     faceSet.faces.forEach((face, index) => {
       this.drawFace(context, face, FACE_X_POSITIONS[index], 520);
@@ -599,10 +578,12 @@ export class VisualDiscriminationController {
       context.font = "700 34px Arial";
       context.fillText(`CARA ${index + 1}`, FACE_X_POSITIONS[index], 840);
     });
+    this.visuals.captureChoices(context, FACE_X_POSITIONS);
     texture.update();
   }
 
   private renderBlankTrial(): void {
+    this.visuals.stop();
     const texture = this.ensureScreenTexture();
     const context = texture.getContext() as unknown as CanvasRenderingContext2D;
     const width = texture.getSize().width;
@@ -746,21 +727,7 @@ export class VisualDiscriminationController {
     return texture;
   }
 
-  private paintBackground(
-    context: CanvasRenderingContext2D,
-    width: number,
-    height: number
-  ): void {
-    context.clearRect(0, 0, width, height);
-    context.fillStyle = "#102f31";
-    context.fillRect(0, 0, width, height);
-    context.strokeStyle = "rgba(230, 200, 100, 0.54)";
-    context.lineWidth = 14;
-    context.strokeRect(42, 42, width - 84, height - 84);
-    context.strokeStyle = "rgba(255, 255, 255, 0.12)";
-    context.lineWidth = 4;
-    context.strokeRect(92, 92, width - 184, height - 184);
-  }
+  private paintBackground(context: CanvasRenderingContext2D, width: number, height: number): void { this.visuals.background(context, width, height); }
 
   private createHitBoxes(): void {
     const xPositions = [-1.82, 0, 1.82];
@@ -970,36 +937,7 @@ export class VisualDiscriminationController {
       : sorted[middle];
   }
 
-  private wrapText(
-    context: CanvasRenderingContext2D,
-    text: string,
-    maxWidth: number
-  ): string[] {
-    const words = text.split(" ");
-    const lines: string[] = [];
-    let currentLine = "";
 
-    words.forEach((word) => {
-      const testLine = currentLine ? `${currentLine} ${word}` : word;
-
-      if (context.measureText(testLine).width <= maxWidth) {
-        currentLine = testLine;
-        return;
-      }
-
-      if (currentLine) {
-        lines.push(currentLine);
-      }
-
-      currentLine = word;
-    });
-
-    if (currentLine) {
-      lines.push(currentLine);
-    }
-
-    return lines;
-  }
 
   private disposeScreen(): void {
     this.screenMaterial?.dispose();

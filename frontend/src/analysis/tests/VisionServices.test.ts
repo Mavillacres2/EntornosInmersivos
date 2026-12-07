@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { ANALYSIS_CONFIG } from "../config/AnalysisConfig";
-import { MediaPipeManager } from "../mediapipe/MediaPipeManager";
+import { MediaPipeRuntime as MediaPipeManager } from "../mediapipe/MediaPipeRuntime";
 import { HandAnalysisService } from "../mediapipe/HandAnalysisService";
 import { FaceAnalysisService } from "../mediapipe/FaceAnalysisService";
 import type { PoseAnalysisService } from "../mediapipe/PoseAnalysisService";

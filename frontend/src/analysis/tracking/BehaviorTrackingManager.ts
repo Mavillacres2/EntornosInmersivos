@@ -1,5 +1,7 @@
 import { calculateBodyAxis } from "../features/VisionGeometry";
 import { HandFeatureExtractor } from "../features/HandFeatureExtractor";
+import { isVisionCancellation } from "../mediapipe/VisionWorkerProtocol";
+import type { ActivityContext, BehaviorEvent, BehaviorEventType } from "../types/BehaviorTypes";
 import type { HandDetection, HeadOrientation, VisionMetrics } from "../types/AnalysisTypes";
 import type { CameraManager } from "../cameras/CameraManager";
 import type { PhysicalCameraRole } from "../cameras/CameraTypes";
@@ -100,6 +102,7 @@ export class BehaviorTrackingManager {
   private readonly fullBodyExtractor: FullBodyFeatureExtractor;
   private readonly movementExtractor: MovementFeatureExtractor;
   private state: AnalysisSystemState = "idle";
+  private analysisGeneration = 0;
   private animationFrameId: number | null = null;
   private previewAnimationFrameId: number | null = null;
   private previewGeneration = 0;
@@ -230,11 +233,11 @@ export class BehaviorTrackingManager {
         if (generation !== this.previewGeneration) throw new Error("Prueba de cámaras cancelada.");
         previousSampleAt = performance.now();
         if (isVideoReadyForAnalysis(upperVideo)) {
-          const upper = this.mediaPipeManager.analyzeUpperBody(
+          const upper = await this.mediaPipeManager.analyzeUpperBody(
             upperVideo,
             performance.now()
           );
-
+          if (generation !== this.previewGeneration) throw new Error("Prueba de cámaras cancelada.");
           this.latestUpperPoseDebug = upper.poseLandmarks;
           this.latestUpperFaceDebug = upper.faceLandmarks;
           upperAvailableFrames += 1;
@@ -250,11 +253,11 @@ export class BehaviorTrackingManager {
 
         if (isVideoReadyForAnalysis(fullBodyVideo)) {
           const timestamp = performance.now();
-          const fullBody = this.mediaPipeManager.analyzeFullBody(
+          const fullBody = await this.mediaPipeManager.analyzeFullBody(
             fullBodyVideo,
             timestamp
           );
-
+          if (generation !== this.previewGeneration) throw new Error("Prueba de cámaras cancelada.");
           this.latestFullBodyPoseDebug = fullBody.poseLandmarks;
           this.recordFullBodyDiagnostics(fullBody, fullBodyVideo, timestamp);
           fullBodyAvailableFrames += 1;
@@ -326,7 +329,8 @@ export class BehaviorTrackingManager {
         const now = performance.now();
 
         if (now - lastSampleAt >= intervalMs) {
-          const frame = this.mediaPipeManager.analyzeUpperBody(video, now);
+          const frame = await this.mediaPipeManager.analyzeUpperBody(video, now);
+          if (generation !== this.previewGeneration) throw new Error("Calibración cancelada.");
 
           lastSampleAt = now;
           if (frame.headOrientation) {
@@ -377,6 +381,7 @@ export class BehaviorTrackingManager {
     }
 
     const resuming = this.state === "paused";
+    this.analysisGeneration++;
     this.stopCameraPreview();
     this.mediaPipeManager.resetUpperBodyAnalysis(!resuming);
     this.mediaPipeManager.resetBodyAnalysis();
@@ -407,6 +412,7 @@ export class BehaviorTrackingManager {
     }
 
     this.state = "paused";
+    this.analysisGeneration++;
     this.cancelAnimationFrame();
   }
 
@@ -415,6 +421,7 @@ export class BehaviorTrackingManager {
   }
 
   stop(): void {
+    this.analysisGeneration++;
     this.stopCameraPreview();
     this.state = "stopping";
     this.cancelAnimationFrame();
@@ -464,13 +471,12 @@ export class BehaviorTrackingManager {
   }
 
   private scheduleNextFrame(): void {
+    const generation = this.analysisGeneration;
     this.animationFrameId = window.requestAnimationFrame((timestamp) => {
       this.animationFrameId = null;
-      this.processFrame(timestamp);
-
-      if (this.state === "analyzing") {
-        this.scheduleNextFrame();
-      }
+      void this.processFrame(timestamp, generation).finally(() => {
+        if (this.state === "analyzing" && generation === this.analysisGeneration) this.scheduleNextFrame();
+      });
     });
   }
 
@@ -479,17 +485,16 @@ export class BehaviorTrackingManager {
       return;
     }
 
+    const generation = this.previewGeneration;
     this.previewAnimationFrameId = window.requestAnimationFrame((timestamp) => {
       this.previewAnimationFrameId = null;
-      this.processPreviewFrame(timestamp);
-
-      if (this.previewActive) {
-        this.schedulePreviewFrame();
-      }
+      void this.processPreviewFrame(timestamp, generation).finally(() => {
+        if (this.previewActive && generation === this.previewGeneration) this.schedulePreviewFrame();
+      });
     });
   }
 
-  private processPreviewFrame(timestampMs: number): void {
+  private async processPreviewFrame(timestampMs: number, generation: number): Promise<void> {
     try {
       const upperInterval =
         1000 / Math.max(1, 2 * this.config.mediaPipe.upperAnalysisFps);
@@ -511,12 +516,12 @@ export class BehaviorTrackingManager {
         this.lastPreviewUpperAt = timestampMs;
         this.previewPreferredRole = "full-body";
         if (video.srcObject) {
-          const frame = this.mediaPipeManager.analyzeUpperBodyStaggered(
+          const frame = await this.mediaPipeManager.analyzeUpperBodyStaggered(
             video,
             timestampMs,
             true
           );
-
+          if (!this.previewActive || generation !== this.previewGeneration) return;
           this.latestUpperPoseDebug = frame.poseLandmarks;
           this.latestUpperFaceDebug = frame.faceLandmarks;
           this.latestHeadOrientation = frame.headOrientation;
@@ -533,7 +538,8 @@ export class BehaviorTrackingManager {
         this.lastPreviewFullBodyAt = timestampMs;
         this.previewPreferredRole = "upper-body";
         if (video.srcObject) {
-          const frame = this.mediaPipeManager.analyzeFullBody(video, timestampMs);
+          const frame = await this.mediaPipeManager.analyzeFullBody(video, timestampMs);
+          if (!this.previewActive || generation !== this.previewGeneration) return;
 
           this.latestFullBodyPoseDebug = frame.poseLandmarks;
           this.latestHands = frame.hands ?? [];
@@ -553,6 +559,7 @@ export class BehaviorTrackingManager {
         this.previewListener?.(this.getDebugLandmarks());
       }
     } catch (error) {
+      if (isVisionCancellation(error) || !this.previewActive || generation !== this.previewGeneration) return;
       if (timestampMs - this.lastPreviewErrorAt >= 5000) {
         this.lastPreviewErrorAt = timestampMs;
         console.warn("No se pudo actualizar la deteccion de camaras.", error);
@@ -560,7 +567,9 @@ export class BehaviorTrackingManager {
     }
   }
 
-  private processFrame(timestampMs: number): void {
+  private async processFrame(timestampMs: number, generation: number): Promise<void> {
+    const context = this.activityContext.getContext(timestampMs);
+    const capturedAt = new Date().toISOString();
     try {
       const renderFps = this.renderFpsProvider?.() ?? null;
       const performanceFactor = analysisPerformanceFactor(renderFps);
@@ -580,11 +589,13 @@ export class BehaviorTrackingManager {
 
       if (selectedRole === "upper-body") {
         this.analysisPreferredRole = "full-body";
-        this.processUpperBody(timestampMs);
+        await this.processUpperBody(timestampMs, generation, context);
       } else if (selectedRole === "full-body") {
         this.analysisPreferredRole = "upper-body";
-        this.processFullBody(timestampMs);
+        await this.processFullBody(timestampMs, generation, context);
       }
+
+      if (generation !== this.analysisGeneration || this.state !== "analyzing") return;
 
       const storageInterval = 1000 / Math.max(1, this.config.storageSampleFps);
 
@@ -598,26 +609,27 @@ export class BehaviorTrackingManager {
           motorActivity: this.latestMovement,
           performance: this.getPerformance(),
           vision: this.latestVision
-        });
+        }, context, capturedAt);
       }
 
       this.updateAnalysisFps(timestampMs);
     } catch (error) {
+      if (isVisionCancellation(error) || generation !== this.analysisGeneration || this.state !== "analyzing") return;
       if (timestampMs - this.lastAnalysisErrorAt >= 5000) {
         this.lastAnalysisErrorAt = timestampMs;
         this.dataSyncManager.recordBehaviorEvent("ANALYSIS_ERROR", {
           message: error instanceof Error ? error.message : "Error de analisis"
-        });
+        }, context.elapsedSessionTimeMs, context);
       }
     }
   }
 
-  private processUpperBody(timestampMs: number): void {
+  private async processUpperBody(timestampMs: number, generation: number, context: ActivityContext): Promise<void> {
     const video = this.cameraManager.getVideoElement("upper-body");
 
     this.lastUpperAnalysisAt = timestampMs;
     if (!video.srcObject) {
-      this.handleOrientationUnavailable(timestampMs);
+      this.handleOrientationUnavailable(timestampMs, context);
       this.headExtractor.markUnavailable();
       this.trunkExtractor.markUnavailable();
       this.latestTrunk = unavailableTrunkFeatures();
@@ -629,10 +641,11 @@ export class BehaviorTrackingManager {
       return;
     }
 
-    const frame = this.mediaPipeManager.analyzeUpperBodyStaggered(
+    const frame = await this.mediaPipeManager.analyzeUpperBodyStaggered(
       video,
       timestampMs
     );
+    if (generation !== this.analysisGeneration || this.state !== "analyzing") return;
     if (this.config.debug) {
       this.latestUpperPoseDebug = frame.poseLandmarks;
       this.latestUpperFaceDebug = frame.faceLandmarks;
@@ -642,15 +655,15 @@ export class BehaviorTrackingManager {
     if (frame.poseUpdated) {
       const trunk = this.trunkExtractor.extract(frame.poseLandmarks, timestampMs, frame.poseQuality ?? frame.quality);
       this.latestTrunk = trunk.features;
-      if (trunk.postureChangeDetected) this.dataSyncManager.recordBehaviorEvent("POSTURE_CHANGE");
+      if (trunk.postureChangeDetected) this.recordTrackedEvent(context, "POSTURE_CHANGE");
     }
     for (const blink of frame.blinkEvents ?? []) {
-      const context = this.activityContext.getContext(blink.timestamp);
+      const blinkContext = { ...context, elapsedSessionTimeMs: this.activityContext.getContext(blink.timestamp).elapsedSessionTimeMs };
       this.dataSyncManager.recordBehaviorEvent("BLINK", {
         eye: blink.eye, durationMs: blink.durationMs,
         startTime: this.activityContext.getContext(blink.startTime).elapsedSessionTimeMs,
-        endTime: context.elapsedSessionTimeMs
-      }, context.elapsedSessionTimeMs, context);
+        endTime: blinkContext.elapsedSessionTimeMs
+      }, blinkContext.elapsedSessionTimeMs, blinkContext);
     }
     this.upperFrameCount += 1;
 
@@ -660,7 +673,7 @@ export class BehaviorTrackingManager {
         : null;
 
       if (!frame.headOrientation) {
-        this.handleOrientationUnavailable(timestampMs);
+        this.handleOrientationUnavailable(timestampMs, context);
       }
       const head = this.headExtractor.extract(
         frame.headOrientation,
@@ -672,12 +685,11 @@ export class BehaviorTrackingManager {
       this.latestHead = head.features;
 
       if (head.headTurnDetected) {
-        this.dataSyncManager.recordBehaviorEvent("HEAD_TURN");
+        this.recordTrackedEvent(context, "HEAD_TURN");
       }
 
       if (orientation?.offTaskStarted) {
-        this.dataSyncManager.recordBehaviorEvent("OFF_TASK_ORIENTATION_START");
-        const context = this.activityContext.getContext(timestampMs);
+        this.recordTrackedEvent(context, "OFF_TASK_ORIENTATION_START");
 
         if (
           context.distractorActive &&
@@ -688,7 +700,7 @@ export class BehaviorTrackingManager {
 
           if (!this.respondedDistractors.has(responseKey)) {
             this.respondedDistractors.add(responseKey);
-            this.dataSyncManager.recordBehaviorEvent(
+            this.recordTrackedEvent(context,
               "DISTRACTOR_ORIENTATION_RESPONSE",
               {
                 distractorId: context.distractorId,
@@ -703,10 +715,10 @@ export class BehaviorTrackingManager {
       }
 
       if (orientation?.offTaskEnded) {
-        this.dataSyncManager.recordBehaviorEvent("OFF_TASK_ORIENTATION_END", {
+        this.recordTrackedEvent(context, "OFF_TASK_ORIENTATION_END", {
           durationMs: orientation.completedEpisodeDurationMs
         });
-        this.dataSyncManager.recordBehaviorEvent("RETURN_TO_TASK", {
+        this.recordTrackedEvent(context, "RETURN_TO_TASK", {
           latencyMs: orientation.completedEpisodeDurationMs
         });
       }
@@ -714,7 +726,7 @@ export class BehaviorTrackingManager {
 
   }
 
-  private processFullBody(timestampMs: number): void {
+  private async processFullBody(timestampMs: number, generation: number, context: ActivityContext): Promise<void> {
     const video = this.cameraManager.getVideoElement("full-body");
 
     this.lastFullBodyAnalysisAt = timestampMs;
@@ -729,7 +741,8 @@ export class BehaviorTrackingManager {
       return;
     }
 
-    const frame = this.mediaPipeManager.analyzeFullBody(video, timestampMs);
+    const frame = await this.mediaPipeManager.analyzeFullBody(video, timestampMs);
+    if (generation !== this.analysisGeneration || this.state !== "analyzing") return;
     this.latestHands = frame.hands ?? [];
     this.handError = frame.handError ?? null;
     const axis = calculateBodyAxis(frame.poseLandmarks, this.config.mediaPipe.minimumVisibility,
@@ -755,11 +768,15 @@ export class BehaviorTrackingManager {
     this.fullBodyFrameCount += 1;
 
     if (fullBody.largeMovementDetected) {
-      this.dataSyncManager.recordBehaviorEvent("LARGE_BODY_MOVEMENT");
+      this.recordTrackedEvent(context, "LARGE_BODY_MOVEMENT");
     }
   }
 
-  private handleOrientationUnavailable(timestampMs: number): void {
+  private recordTrackedEvent(context: ActivityContext, type: BehaviorEventType, details?: BehaviorEvent["details"]): void {
+    this.dataSyncManager.recordBehaviorEvent(type, details, context.elapsedSessionTimeMs, context);
+  }
+
+  private handleOrientationUnavailable(timestampMs: number, context: ActivityContext): void {
     const completedEpisodeDurationMs =
       this.orientationExtractor.markUnavailable(timestampMs);
 
@@ -767,7 +784,7 @@ export class BehaviorTrackingManager {
       return;
     }
 
-    this.dataSyncManager.recordBehaviorEvent("OFF_TASK_ORIENTATION_END", {
+    this.recordTrackedEvent(context, "OFF_TASK_ORIENTATION_END", {
       durationMs: completedEpisodeDurationMs,
       message: "Episodio cerrado al perderse la deteccion facial."
     });
@@ -949,7 +966,7 @@ export class BehaviorTrackingManager {
 
   private suspendCameraPreview(): () => void {
     const shouldResume = this.previewActive && this.previewListener !== null;
-    const generation = this.previewGeneration;
+    const generation = ++this.previewGeneration;
 
     if (shouldResume) {
       this.previewActive = false;
