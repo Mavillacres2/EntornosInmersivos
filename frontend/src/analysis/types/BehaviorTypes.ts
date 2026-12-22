@@ -85,6 +85,7 @@ export interface ActivityContext {
 }
 
 export interface BehaviorSample {
+  measurementVersion?: "camera-quality-v2";
   attemptId?: string;
   vision?: VisionMetrics;
   trunkSource?: "body-camera" | "upper-camera";

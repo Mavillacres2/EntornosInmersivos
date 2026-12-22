@@ -14,13 +14,27 @@ function setup(){
   const sink={start:vi.fn(),recordFeatures:vi.fn(),recordBehaviorEvent:vi.fn()};
   const video={srcObject:{},videoWidth:640,videoHeight:480};
   const manager=new BehaviorTrackingManager(ANALYSIS_CONFIG,{getVideoElement:()=>video} as never,media as never,sink as never,adapter);
-  const fire=()=>{const [id,callback]=[...callbacks.entries()][0]!;callbacks.delete(id);callback(1000);};
+  const fire=(timestamp=1000)=>{const [id,callback]=[...callbacks.entries()][0]!;callbacks.delete(id);callback(timestamp);};
   const frame:UpperBodyAnalysisFrame={timestampMs:1000,headOrientation:null,faceLandmarks:null,faceDetected:false,faceUpdated:false,poseLandmarks:null,poseUpdated:false,quality:"unavailable"};
   return {callbacks,adapter,resolve,media,sink,manager,fire,frame};
 }
 afterEach(()=>vi.unstubAllGlobals());
 
 describe("asynchronous analysis lifecycle",()=>{
+  it("deja de guardar mediciones antiguas si el análisis falla después de una detección",async()=>{
+    const test=setup();
+    const pose=Array.from({length:33},(_,i)=>({x:i===11?0.4:i===12?0.6:0.5,y:0.5,z:0,visibility:1}));
+    Object.assign(test.media,{analyzeFullBody:vi.fn(async()=>{throw new Error('worker failed');})});
+    test.manager.start();test.fire();
+    test.resolve({...test.frame,poseLandmarks:pose,poseUpdated:true,poseQuality:'good'});
+    await vi.waitFor(()=>expect(test.callbacks.size).toBe(1));
+    expect(test.sink.recordFeatures.mock.calls.at(-1)?.[0].trunk.available).toBe(true);
+    test.fire(2000);
+    await vi.waitFor(()=>expect(test.callbacks.size).toBe(1));
+    expect(test.sink.recordFeatures.mock.calls.at(-1)?.[0].trunk.available).toBe(false);
+    expect(test.sink.recordFeatures.mock.calls.at(-1)?.[0].trunk.movementMagnitude).toBeNull();
+    test.manager.stop();
+  });
   it("no acumula fotogramas y conserva el contexto capturado aunque cambie el escenario antes de responder",async()=>{
     const test=setup();test.manager.start();test.fire();
     expect(test.media.analyzeUpperBodyStaggered).toHaveBeenCalledOnce();expect(test.callbacks.size).toBe(0);

@@ -103,6 +103,7 @@ export const visionMetricsSchema = z.object({
 
 export const behaviorSampleSchema = z
   .object({
+    measurementVersion: z.literal("camera-quality-v2").optional(),
     attemptId: z.uuid().optional(),
     vision: visionMetricsSchema.optional(),
     trunkSource: z.enum(["body-camera", "upper-camera"]).optional(),

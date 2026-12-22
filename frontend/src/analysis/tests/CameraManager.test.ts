@@ -93,6 +93,49 @@ describe("CameraManager", () => {
     vi.stubGlobal("window", globalThis);
   });
 
+  it("cancela una apertura tardía sin reactivar la cámara después de detenerla", async () => {
+    const devices = new FakeMediaDevices(["integrated"]);
+    const manager = new CameraManager(devices as unknown as MediaDevices, createVideo);
+    await manager.requestPermission();
+    let resolve!: (stream: MediaStream) => void;
+    vi.spyOn(devices, "getUserMedia").mockImplementation(() => new Promise(done => { resolve = done; }));
+    const opening = manager.startUpperBodyCamera();
+    manager.stopAll();
+    const late = new FakeStream();
+    resolve(late as unknown as MediaStream);
+    await expect(opening).rejects.toThrow("cancelada");
+    expect(late.track.stopped).toBe(true);
+    expect(manager.getStatus().upperBody.streamActive).toBe(false);
+    manager.dispose();
+  });
+
+  it("comparte aperturas concurrentes y no acepta eventos ended de un stream antiguo", async () => {
+    const devices = new FakeMediaDevices(["integrated", "usb"]);
+    const manager = new CameraManager(devices as unknown as MediaDevices, createVideo);
+    await manager.requestPermission();
+    await Promise.all([manager.startUpperBodyCamera(), manager.startUpperBodyCamera()]);
+    expect(devices.streams).toHaveLength(2);
+    const previous = devices.streams[1]!;
+    manager.setUpperBodyCamera("usb");
+    await manager.startUpperBodyCamera();
+    previous.track.dispatchEvent(new Event("ended"));
+    expect(manager.getStatus().upperBody.streamActive).toBe(true);
+    expect(manager.getStatus().upperBody.selectedDeviceId).toBe("usb");
+    manager.dispose();
+  });
+
+  it("rechaza un dispositivo real distinto del seleccionado", async () => {
+    const devices = new FakeMediaDevices(["integrated"]);
+    const manager = new CameraManager(devices as unknown as MediaDevices, createVideo);
+    await manager.requestPermission();
+    const wrong = new FakeStream();
+    Object.assign(wrong.track, { getSettings: () => ({ deviceId: "different" }) });
+    vi.spyOn(devices, "getUserMedia").mockResolvedValue(wrong as unknown as MediaStream);
+    await expect(manager.startUpperBodyCamera()).rejects.toThrow("distinta");
+    expect(wrong.track.stopped).toBe(true);
+    manager.dispose();
+  });
+
   it("no abre CAM2 automaticamente si aparecen camaras virtuales", async () => {
     const devices = new FakeMediaDevices(["integrated", "virtual"]);
     const manager = new CameraManager(devices as unknown as MediaDevices, createVideo);
@@ -216,7 +259,8 @@ describe("CameraManager", () => {
     await settleDeviceChange();
 
     expect(disconnected).toHaveBeenCalledWith("full-body");
-    expect(manager.getStatus().fullBody.selectedDeviceId).toBeNull();
+    expect(manager.getStatus().fullBody.selectedDeviceId).toBe("usb");
+    expect(manager.getStatus().fullBody.state).toBe("unavailable");
     expect(manager.getStatus().upperBody.selectedDeviceId).toBe("integrated");
     manager.dispose();
   });
@@ -237,7 +281,8 @@ describe("CameraManager", () => {
     mediaDevices.dispatchEvent(new Event("devicechange"));
     await settleDeviceChange();
 
-    expect(manager.getStatus().upperBody.selectedDeviceId).toBeNull();
+    expect(manager.getStatus().upperBody.selectedDeviceId).toBe("integrated");
+    expect(manager.getStatus().upperBody.state).toBe("unavailable");
     expect(manager.getStatus().fullBody.selectedDeviceId).toBe("usb");
     manager.dispose();
   });

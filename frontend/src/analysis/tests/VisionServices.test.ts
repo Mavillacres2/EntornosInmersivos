@@ -3,13 +3,36 @@ import { ANALYSIS_CONFIG } from "../config/AnalysisConfig";
 import { MediaPipeRuntime as MediaPipeManager } from "../mediapipe/MediaPipeRuntime";
 import { HandAnalysisService } from "../mediapipe/HandAnalysisService";
 import { FaceAnalysisService } from "../mediapipe/FaceAnalysisService";
-import type { PoseAnalysisService } from "../mediapipe/PoseAnalysisService";
+import { PoseAnalysisService } from "../mediapipe/PoseAnalysisService";
 
 const points = (count: number) => Array.from({ length: count }, () => ({ x: 0.5, y: 0.5, z: 0, visibility: 0.9 }));
 const video = () => ({ srcObject: {}, readyState: 2, videoWidth: 640, videoHeight: 480, currentTime: 0 }) as HTMLVideoElement;
 afterEach(() => vi.unstubAllGlobals());
 
 describe("servicios de visión", () => {
+  it("exige todos los puntos de encuadre dentro de la imagen y rechaza varias personas", () => {
+    const service = new PoseAnalysisService(0.55, [11, 12, 23, 24, 25, 26, 27, 28, 31, 32]);
+    const result = { landmarks: [points(33)] };
+    Object.assign(service, { landmarker: { detectForVideo: () => result, close: () => undefined } });
+    expect(service.analyze(video(), 0).requiredLandmarksVisible).toBe(true);
+    result.landmarks[0]![31]!.y = 1.2;
+    expect(service.analyze(video(), 100).requiredLandmarksVisible).toBe(false);
+    result.landmarks.push(points(33));
+    expect(service.analyze(video(), 200).landmarks).toBeNull();
+  });
+
+  it("rechaza rostro cortado o más de un rostro sin elegir otra persona", () => {
+    const service = new FaceAnalysisService();
+    const result = { faceLandmarks: [points(478)], faceBlendshapes: [], facialTransformationMatrixes: [] };
+    Object.assign(service, { landmarker: { detectForVideo: () => result, close: () => undefined } });
+    const v = video();
+    result.faceLandmarks[0]![10]!.y = -0.1;
+    expect(service.analyze(v, 0).landmarks).toBeNull();
+    v.currentTime = 0.1;
+    result.faceLandmarks[0]![10]!.y = 0.5;
+    result.faceLandmarks.push(points(478));
+    expect(service.analyze(v, 100).landmarks).toBeNull();
+  });
   it("alterna Pose/Hands, no infiere dos veces el mismo frame y caduca resultados", () => {
     const manager = new MediaPipeManager(ANALYSIS_CONFIG);
     const internal = manager as unknown as { fullBodyPoseService: PoseAnalysisService; handService: HandAnalysisService };

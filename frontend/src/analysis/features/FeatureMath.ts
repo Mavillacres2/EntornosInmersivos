@@ -9,8 +9,22 @@ export function isUsableLandmark(
       Number.isFinite(landmark.x) &&
       Number.isFinite(landmark.y) &&
       Number.isFinite(landmark.z) &&
+      Number.isFinite(landmark.visibility) &&
+      landmark.x >= 0 && landmark.x <= 1 &&
+      landmark.y >= 0 && landmark.y <= 1 &&
       landmark.visibility >= minimumVisibility
   );
+}
+
+/** Image-space distance in units of image width. Pose z uses that same scale.
+ * This is a monocular estimate, not a distance in metres. */
+export function poseDistance(first: LandmarkPoint, second: LandmarkPoint, aspectRatio = 1): number {
+  const aspect = Number.isFinite(aspectRatio) && aspectRatio > 0 ? aspectRatio : 1;
+  return Math.hypot(first.x - second.x, (first.y - second.y) / aspect, first.z - second.z);
+}
+
+export function angularDifference(value: number, reference: number): number {
+  return ((value - reference) % 360 + 540) % 360 - 180;
 }
 
 export function distance3d(first: LandmarkPoint, second: LandmarkPoint): number {

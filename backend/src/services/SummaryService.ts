@@ -93,6 +93,15 @@ function buildScopedSummary(sessionId:string,samples:BehaviorSampleDto[],events:
 
   return {
     sessionId,
+    aggregationVersion: "availability-v2",
+    measurementVersions: [...new Set(samples.map(sample => sample.measurementVersion ?? "legacy"))],
+    dataQuality: {
+      // Denominator is stored samples, not unique inferences or wall-clock coverage.
+      storedSamples: samples.length,
+      headMeasuredSamples: samples.filter(sample => sample.upperCamera.head.available && sample.upperCamera.head.onTaskOrientation !== null).length,
+      trunkMeasuredSamples: samples.filter(sample => sample.upperCamera.trunk.available && sample.upperCamera.trunk.movementMagnitude !== null).length,
+      bodyMeasuredSamples: samples.filter(sample => sample.fullBodyCamera.available && sample.fullBodyCamera.globalMotorActivity !== null).length
+    },
     ...buildAggregate(samples, events),
     byBlock
   };
@@ -103,22 +112,22 @@ function buildAggregate(
   events: BehaviorEventDto[]
 ): AggregateSummary {
   const headMovement = compact(
-    samples.map((sample) => sample.upperCamera.head.movementMagnitude)
+    samples.map((sample) => sample.upperCamera.head.available ? sample.upperCamera.head.movementMagnitude : null)
   );
   const trunkMovement = compact(
-    samples.map((sample) => sample.upperCamera.trunk.movementMagnitude)
+    samples.map((sample) => sample.upperCamera.trunk.available ? sample.upperCamera.trunk.movementMagnitude : null)
   );
   const globalMotorActivity = compact(
-    samples.map((sample) => sample.fullBodyCamera.globalMotorActivity)
+    samples.map((sample) => sample.fullBodyCamera.available ? sample.fullBodyCamera.globalMotorActivity : null)
   );
   const leftLegMovement = compact(
-    samples.map((sample) => sample.fullBodyCamera.leftLegMovement)
+    samples.map((sample) => sample.fullBodyCamera.available ? sample.fullBodyCamera.leftLegMovement : null)
   );
   const rightLegMovement = compact(
-    samples.map((sample) => sample.fullBodyCamera.rightLegMovement)
+    samples.map((sample) => sample.fullBodyCamera.available ? sample.fullBodyCamera.rightLegMovement : null)
   );
   const orientationSamples = samples
-    .map((sample) => sample.upperCamera.head.onTaskOrientation)
+    .map((sample) => sample.upperCamera.head.available ? sample.upperCamera.head.onTaskOrientation : null)
     .filter((value): value is boolean => value !== null);
   const summaryBoundaryMs = Math.max(
     0,

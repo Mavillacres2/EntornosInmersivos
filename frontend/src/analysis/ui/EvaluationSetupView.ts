@@ -1,5 +1,6 @@
 import { createPrivacyFooter } from '../../specialist/PrivacyFooter';
 import { ANALYSIS_CONFIG } from "../config/AnalysisConfig";
+import { isUsableLandmark } from "../features/FeatureMath";
 import type { HandDetection, HeadOrientation } from "../types/AnalysisTypes";
 import type {
   PhysicalCameraManagerStatus,
@@ -49,6 +50,7 @@ export class EvaluationSetupView {
   private calibrated = false;
   private framingChecked = false;
   private fullCameraActive = false;
+  private selectedFull: string | null = null;
   private busy = false;
   private canSelectUpper = false;
   private canSelectFull = false;
@@ -187,7 +189,7 @@ export class EvaluationSetupView {
       const labels: [string, boolean][] = [
         ["Rostro", Boolean(landmarks.upperFace?.length)],
         ["Ojos", landmarks.eyesDetected === true],
-        ["Hombros y brazos (CAM1)", [11,12,13,14,15,16].every(i => (landmarks.upperPose?.[i]?.visibility ?? 0) >= ANALYSIS_CONFIG.mediaPipe.minimumVisibility)],
+        ["Hombros y brazos (CAM1)", [11,12,13,14,15,16].every(i => isUsableLandmark(landmarks.upperPose?.[i], ANALYSIS_CONFIG.mediaPipe.minimumVisibility))],
         ["Pose", landmarks.fullBodyDiagnostics.poseDetected && landmarks.fullBodyDiagnostics.visibleJointCount > 0],
         ["Mano izquierda", Boolean(landmarks.hands?.some(h => h.side === "left"))],
         ["Mano derecha", Boolean(landmarks.hands?.some(h => h.side === "right"))]
@@ -230,8 +232,11 @@ export class EvaluationSetupView {
 
   updateCameraStatus(status: PhysicalCameraManagerStatus): void {
     const changed = this.selectedUpper !== status.upperBody.selectedDeviceId;
-    if (changed || (this.upperCameraActive && !status.upperBody.streamActive)) this.invalidateCalibration();
+    const fullChanged = this.selectedFull !== status.fullBody.selectedDeviceId;
+    if (changed || fullChanged || (this.upperCameraActive && !status.upperBody.streamActive) ||
+      (this.fullCameraActive && !status.fullBody.streamActive)) this.invalidateCalibration();
     this.selectedUpper = status.upperBody.selectedDeviceId;
+    this.selectedFull = status.fullBody.selectedDeviceId;
     this.upperCameraActive = status.upperBody.streamActive;
     this.fullCameraActive = status.fullBody.streamActive;
     if (this.sessionCreated) this.updateSteps(this.calibrated ? 5 : this.framingChecked ? 4 : this.upperCameraActive ? 3 : 2);
@@ -259,7 +264,7 @@ export class EvaluationSetupView {
   }
 
   showQualityReport(report: CameraQualityReport): void {
-    this.framingChecked = report.upperBody.adequate;
+    this.framingChecked = report.upperBody.adequate && (!this.selectedFull || (this.fullCameraActive && report.fullBody.adequate));
     this.calibrated = false;
     if (this.continueButton) this.continueButton.disabled = true;
     this.updateSteps(this.framingChecked ? 4 : 3);
@@ -267,9 +272,9 @@ export class EvaluationSetupView {
     if (this.fullCameraActive) this.renderQuality(this.fullStatus, report.fullBody.adequate, report.fullBody.message);
     else if (this.fullStatus) { this.fullStatus.textContent = 'No utilizada · opcional'; this.fullStatus.dataset.tone = 'neutral'; }
     this.setMessage(
-      report.upperBody.adequate
+      this.framingChecked
         ? "Encuadre comprobado. Realiza la calibracion frontal."
-        : report.upperBody.message
+        : !report.upperBody.adequate ? report.upperBody.message : "CAM2 está seleccionada pero su encuadre no es válido. Ajuste la cámara y repita, o seleccione explícitamente continuar sin CAM2."
     );
   }
 
@@ -514,7 +519,7 @@ export class EvaluationSetupView {
     }
 
     if (button === this.continueButton) {
-      return !this.calibrated;
+      return !this.calibrated || !this.framingChecked || !this.upperCameraActive || Boolean(this.selectedFull && !this.fullCameraActive);
     }
 
     if (button === this.calibrateButton) return !this.upperCameraActive || !this.framingChecked;

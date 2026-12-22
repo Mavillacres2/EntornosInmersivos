@@ -2,7 +2,7 @@ import { POSE_LANDMARK } from "../mediapipe/PoseAnalysisService";
 import type { FeatureQuality, LandmarkPoint } from "../types/AnalysisTypes";
 import type { TrunkBehaviorFeatures } from "../types/BehaviorTypes";
 import {
-  distance3d,
+  poseDistance,
   isUsableLandmark,
   midpoint,
   pushRolling,
@@ -31,7 +31,8 @@ export class TrunkFeatureExtractor {
   extract(
     landmarks: LandmarkPoint[] | null,
     timestampMs: number,
-    sourceQuality: FeatureQuality
+    sourceQuality: FeatureQuality,
+    aspectRatio = 1
   ): TrunkExtractionResult {
     const leftShoulder = landmarks?.[POSE_LANDMARK.leftShoulder];
     const rightShoulder = landmarks?.[POSE_LANDMARK.rightShoulder];
@@ -47,7 +48,7 @@ export class TrunkFeatureExtractor {
       };
     }
 
-    const shoulderScale = distance3d(leftShoulder, rightShoulder);
+    const shoulderScale = poseDistance(leftShoulder, rightShoulder, aspectRatio);
 
     if (shoulderScale < 0.001) {
       this.markUnavailable();
@@ -65,7 +66,7 @@ export class TrunkFeatureExtractor {
       isUsableLandmark(rightHip, this.minimumVisibility);
     const hipCenter = hipsAvailable ? midpoint(leftHip, rightHip) : null;
     const movementMagnitude = this.previousCenter
-      ? distance3d(shoulderCenter, this.previousCenter) / shoulderScale
+      ? poseDistance(shoulderCenter, this.previousCenter, aspectRatio) / shoulderScale
       : null;
     const elapsedSeconds =
       this.previousTimestampMs === null

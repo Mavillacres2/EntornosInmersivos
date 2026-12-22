@@ -1,6 +1,6 @@
 import type { HeadOrientation } from "../types/AnalysisTypes";
 import type { HeadBehaviorFeatures } from "../types/BehaviorTypes";
-import { pushRolling, standardDeviation } from "./FeatureMath";
+import { angularDifference, pushRolling, standardDeviation } from "./FeatureMath";
 import type { OrientationFeatures } from "./OrientationFeatureExtractor";
 
 export interface HeadExtractionResult {
@@ -36,9 +36,9 @@ export class HeadFeatureExtractor {
 
     const movementMagnitude = this.previousOrientation
       ? Math.hypot(
-          orientation.yaw - this.previousOrientation.yaw,
-          orientation.pitch - this.previousOrientation.pitch,
-          orientation.roll - this.previousOrientation.roll
+          angularDifference(orientation.yaw, this.previousOrientation.yaw),
+          angularDifference(orientation.pitch, this.previousOrientation.pitch),
+          angularDifference(orientation.roll, this.previousOrientation.roll)
         )
       : null;
     const elapsedSeconds =

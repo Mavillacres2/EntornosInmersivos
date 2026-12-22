@@ -2,7 +2,7 @@ import { POSE_LANDMARK } from "../mediapipe/PoseAnalysisService";
 import type { FeatureQuality, LandmarkPoint } from "../types/AnalysisTypes";
 import type { FullBodyBehaviorFeatures } from "../types/BehaviorTypes";
 import {
-  distance3d,
+  poseDistance,
   isUsableLandmark,
   mean,
   pushRolling,
@@ -73,7 +73,8 @@ export class FullBodyFeatureExtractor {
 
   extract(
     landmarks: LandmarkPoint[] | null,
-    sourceQuality: FeatureQuality
+    sourceQuality: FeatureQuality,
+    aspectRatio = 1
   ): FullBodyExtractionResult {
     if (!landmarks || !this.hasUsableScale(landmarks)) {
       this.markUnavailable();
@@ -83,67 +84,67 @@ export class FullBodyFeatureExtractor {
       };
     }
 
-    const scale = this.getShoulderScale(landmarks);
+    const scale = this.getShoulderScale(landmarks, aspectRatio);
     const previous = this.previousLandmarks;
     const upperBodyMovement = this.groupMovement(
       landmarks,
       previous,
       GROUPS.upperBody,
-      scale
+      scale, aspectRatio
     );
     const leftArmMovement = this.groupMovement(
       landmarks,
       previous,
       GROUPS.leftArm,
-      scale
+      scale, aspectRatio
     );
     const rightArmMovement = this.groupMovement(
       landmarks,
       previous,
       GROUPS.rightArm,
-      scale
+      scale, aspectRatio
     );
     const pelvisMovement = this.groupMovement(
       landmarks,
       previous,
       GROUPS.pelvis,
-      scale
+      scale, aspectRatio
     );
     const leftLegMovement = this.groupMovement(
       landmarks,
       previous,
       GROUPS.leftLeg,
-      scale
+      scale, aspectRatio
     );
     const rightLegMovement = this.groupMovement(
       landmarks,
       previous,
       GROUPS.rightLeg,
-      scale
+      scale, aspectRatio
     );
     const leftKneeMovement = this.groupMovement(
       landmarks,
       previous,
       GROUPS.leftKnee,
-      scale
+      scale, aspectRatio
     );
     const rightKneeMovement = this.groupMovement(
       landmarks,
       previous,
       GROUPS.rightKnee,
-      scale
+      scale, aspectRatio
     );
     const leftFootMovement = this.groupMovement(
       landmarks,
       previous,
       GROUPS.leftFoot,
-      scale
+      scale, aspectRatio
     );
     const rightFootMovement = this.groupMovement(
       landmarks,
       previous,
       GROUPS.rightFoot,
-      scale
+      scale, aspectRatio
     );
     const lowerBodyMovement = mean(
       compact([
@@ -212,11 +213,11 @@ export class FullBodyFeatureExtractor {
     return (
       isUsableLandmark(leftShoulder, this.minimumVisibility) &&
       isUsableLandmark(rightShoulder, this.minimumVisibility) &&
-      distance3d(leftShoulder, rightShoulder) >= 0.001
+      poseDistance(leftShoulder, rightShoulder) >= 0.001
     );
   }
 
-  private getShoulderScale(landmarks: LandmarkPoint[]): number {
+  private getShoulderScale(landmarks: LandmarkPoint[], aspectRatio: number): number {
     const leftShoulder = landmarks[POSE_LANDMARK.leftShoulder];
     const rightShoulder = landmarks[POSE_LANDMARK.rightShoulder];
 
@@ -224,20 +225,22 @@ export class FullBodyFeatureExtractor {
       return 1;
     }
 
-    return Math.max(0.001, distance3d(leftShoulder, rightShoulder));
+    return Math.max(0.001, poseDistance(leftShoulder, rightShoulder, aspectRatio));
   }
 
   private groupMovement(
     current: LandmarkPoint[],
     previous: LandmarkPoint[] | null,
     indices: readonly number[],
-    scale: number
+    scale: number,
+    aspectRatio: number
   ): number | null {
     if (!previous) {
       return null;
     }
 
-    const distances = indices.flatMap((index) => {
+    const distances: number[] = [];
+    for (const index of indices) {
       const currentPoint = current[index];
       const previousPoint = previous[index];
 
@@ -245,11 +248,11 @@ export class FullBodyFeatureExtractor {
         !isUsableLandmark(currentPoint, this.minimumVisibility) ||
         !isUsableLandmark(previousPoint, this.minimumVisibility)
       ) {
-        return [];
+        return null;
       }
 
-      return [distance3d(currentPoint, previousPoint) / scale];
-    });
+      distances.push(poseDistance(currentPoint, previousPoint, aspectRatio) / scale);
+    }
 
     return mean(distances);
   }

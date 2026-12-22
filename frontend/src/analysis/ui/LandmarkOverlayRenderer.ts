@@ -1,5 +1,6 @@
 import { FaceLandmarker, HandLandmarker } from "@mediapipe/tasks-vision";
 import { ANALYSIS_CONFIG } from "../config/AnalysisConfig";
+import { isUsableLandmark } from "../features/FeatureMath";
 import { calculateBodyAxis, calculateFaceCenter } from "../features/VisionGeometry";
 import type { HandDetection, HeadOrientation } from "../types/AnalysisTypes";
 import type { LandmarkPoint } from "../types/AnalysisTypes";
@@ -155,6 +156,5 @@ export function hasVisibleLandmarks(
 function isVisibleLandmark(
   point: LandmarkPoint | undefined
 ): point is LandmarkPoint {
-  return Boolean(point && point.visibility >= ANALYSIS_CONFIG.mediaPipe.minimumVisibility &&
-    [point.x, point.y, point.z].every(Number.isFinite));
+  return isUsableLandmark(point, ANALYSIS_CONFIG.mediaPipe.minimumVisibility);
 }

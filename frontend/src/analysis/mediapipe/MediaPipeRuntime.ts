@@ -22,6 +22,12 @@ import {
 const FULL_BODY_INDICES = [
   POSE_LANDMARK.leftShoulder,
   POSE_LANDMARK.rightShoulder,
+  POSE_LANDMARK.leftElbow,
+  POSE_LANDMARK.rightElbow,
+  POSE_LANDMARK.leftWrist,
+  POSE_LANDMARK.rightWrist,
+  POSE_LANDMARK.leftHip,
+  POSE_LANDMARK.rightHip,
   POSE_LANDMARK.leftKnee,
   POSE_LANDMARK.rightKnee,
   POSE_LANDMARK.leftAnkle,
@@ -98,6 +104,8 @@ export class MediaPipeRuntime {
     includeFaceLandmarks = this.config.debug
   ): UpperBodyAnalysisFrame {
     this.ensureUpperVideoSource(video);
+    if (video.currentTime === this.lastUpperVideoTime) return this.buildUpperBodyFrame(timestampMs, false, false);
+    this.lastUpperVideoTime = video.currentTime;
     this.cachedUpperFace = this.measure("face", () =>
       this.faceService.analyze(video, timestampMs, includeFaceLandmarks));
     this.faceTimestamp = timestampMs;

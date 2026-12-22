@@ -77,3 +77,5 @@ npm run build
 ```
 
 La arquitectura, modelos, variables, DTO, colecciones, indices y matriz de pruebas estan descritos en `docs/analysis-architecture.md`.
+
+Para comprobar cámaras e indicadores sin MongoDB, ejecuta el frontend y abre `/camera-check.html` en desarrollo. La prueba reutiliza los modelos y extractores reales, muestra las dos vistas y permite exportar indicadores derivados sin guardar video. Preparación, correcciones y límites: [comprobación técnica de cámaras](docs/COMPROBACION_CAMARAS.md).
