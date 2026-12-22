@@ -1,0 +1,15 @@
+{
+  "status": "passed",
+  "verifiedAt": "2026-12-22T05:53:58.701Z",
+  "checks": [
+    "startup login",
+    "no canvas or panel before authentication",
+    "wrong username rejected",
+    "correct credentials open panel",
+    "results remain accessible",
+    "reload preserves server session",
+    "logout returns to login",
+    "mobile layout"
+  ],
+  "url": "http://localhost:8080"
+}

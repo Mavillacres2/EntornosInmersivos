@@ -1,0 +1,51 @@
+{
+  "observedAt": "2026-12-22T05:04:23.080Z",
+  "scope": "Dependencias existentes; no se aplicó audit fix ni actualizaciones de modelos",
+  "audits": [
+    {
+      "name": "frontend",
+      "packages": [
+        {
+          "name": "@vitest/mocker",
+          "severity": "moderate",
+          "isDirect": false
+        },
+        {
+          "name": "vite",
+          "severity": "critical",
+          "isDirect": true
+        },
+        {
+          "name": "vitest",
+          "severity": "moderate",
+          "isDirect": true
+        }
+      ]
+    },
+    {
+      "name": "backend",
+      "packages": [
+        {
+          "name": "body-parser",
+          "severity": "high",
+          "isDirect": false
+        },
+        {
+          "name": "mongodb",
+          "severity": "critical",
+          "isDirect": true
+        },
+        {
+          "name": "qs",
+          "severity": "moderate",
+          "isDirect": false
+        },
+        {
+          "name": "zod",
+          "severity": "high",
+          "isDirect": true
+        }
+      ]
+    }
+  ]
+}

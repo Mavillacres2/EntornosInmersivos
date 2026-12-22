@@ -15,7 +15,7 @@ Cada aplicacion tiene su propio `package.json`, `package-lock.json`, dependencia
 
 ## Requisitos
 
-- Node.js 20 o superior.
+- Node.js 22.22.0 (versión fijada en .nvmrc).
 - MongoDB local o una URI de MongoDB accesible.
 - Navegador con `getUserMedia`; usar `localhost` o HTTPS.
 - Una webcam para cabeza/tronco y, de forma preferente, una segunda webcam USB para cuerpo completo.
@@ -24,10 +24,10 @@ Cada aplicacion tiene su propio `package.json`, `package-lock.json`, dependencia
 
 ```powershell
 cd frontend
-npm install
+npm ci
 
 cd ../backend
-npm install
+npm ci
 ```
 
 Crea los archivos locales de configuracion a partir de `frontend/.env.example` y `backend/.env.example`. No guardes credenciales reales en Git.
@@ -77,3 +77,44 @@ npm run build
 ```
 
 La arquitectura, modelos, variables, DTO, colecciones, indices y matriz de pruebas estan descritos en `docs/analysis-architecture.md`.
+
+## Versionamiento, pruebas y contenedores
+
+Versión global propuesta: **0.1.0**, todavía sin tag ni release publicada.
+
+Desde la raíz, instalar herramientas con npm ci y dependencias de cada aplicación con
+npm ci --prefix frontend y npm ci --prefix backend. MongoDB debe estar activo.
+
+```powershell
+npm run test:config
+npm --prefix frontend test
+npm --prefix backend test
+npm --prefix backend run test:integration
+npx playwright install chromium
+npm run test:e2e
+npx playwright show-report
+```
+
+Para iniciar todo con Docker Desktop/Compose v2, copiar .env.example a .env y ejecutar
+`docker compose up -d --build --wait`; abrir http://localhost:8080. Configurar el hash del
+especialista según la guía de despliegue; sin él las consultas permanecen bloqueadas.
+Las cámaras siguen procesándose en el navegador sobre localhost o HTTPS.
+
+- [Versionamiento y publicación manual](docs/devops/versionamiento.md).
+- [CI/CD y configuración pendiente de GitHub](docs/devops/ci-cd.md).
+- [Docker, actualización y rollback](docs/devops/despliegue.md).
+- [Plan de pruebas](docs/testing/plan-pruebas-funcionales.md).
+- [Matriz y alcance de cada caso](docs/testing/matriz-casos-prueba.md).
+- [Protocolo físico pendiente](docs/testing/protocolo-pruebas-manuales.md).
+- [Resultados y limitaciones](docs/testing/resultados-pruebas.md).
+
+Los tests automatizados usan datos/dispositivos sintéticos y Mongo aislado. No certifican
+exactitud científica de los indicadores ni un diagnóstico clínico. PostgreSQL no está integrado.
+
+### Verificación Docker
+
+Con Docker Desktop activo, ejecutar docker compose build y npm run test:docker.
+La prueba crea un proyecto aislado con datos sintéticos, comprueba autenticación, persistencia
+y recuperación, y elimina solo su volumen temporal. Requiere las herramientas de pruebas
+de Node/Playwright; ejecutar la aplicación normal con Compose no necesita Node anfitrión.
+Consultar [evidencias Docker](docs/testing/evidence/docker-validation.json).

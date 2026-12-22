@@ -223,9 +223,22 @@ const jsonValueSchema: z.ZodType<JsonValue> = z.lazy(() =>
   ])
 );
 
+export const provenanceSchema = z
+  .object({
+    version: z.string().max(40),
+    commit: z.string().max(80),
+    dirty: z.boolean(),
+    builtAt: z.string().max(80),
+    mediaPipeVersion: z.string().max(40),
+    protocolSourceCommit: z.string().max(80),
+    configuration: z.record(z.string().max(120), jsonValueSchema)
+  })
+  .strict();
+
 export const createSessionSchema = z
   .object({
     sessionId: z.uuid(),
+    provenance: provenanceSchema.optional(),
     participantCode: z
       .string()
       .trim()

@@ -28,3 +28,15 @@ backend/dist
 *.njsproj
 *.sln
 *.sw?
+
+# Generated test evidence; only synthetic data in CI
+playwright-report/
+test-results/
+reports/
+release/
+.env.*
+!.env.example
+
+# Non-release CI delivery preview
+delivery-preview/
+delivery-preview.tar.gz

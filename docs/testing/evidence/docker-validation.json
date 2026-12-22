@@ -1,0 +1,84 @@
+{
+  "startedAt": "2026-12-22T05:25:05.452Z",
+  "scope": "Isolated production Docker images; synthetic data and credentials; no physical cameras",
+  "project": "entornos-check-1797917105293",
+  "checks": [
+    {
+      "name": "Compose configuration",
+      "status": "passed"
+    },
+    {
+      "name": "Three healthy containers",
+      "status": "passed"
+    },
+    {
+      "name": "Frontend and Nginx API proxy",
+      "status": "passed"
+    },
+    {
+      "name": "Production build version",
+      "status": "passed"
+    },
+    {
+      "name": "Authorization and media rejection",
+      "status": "passed"
+    },
+    {
+      "name": "Session creation and incomplete finish rejection",
+      "status": "passed"
+    },
+    {
+      "name": "Synthetic samples, events and results upload",
+      "status": "passed"
+    },
+    {
+      "name": "Recovery after API interruption",
+      "status": "passed"
+    },
+    {
+      "name": "Recovery after real MongoDB interruption",
+      "status": "passed"
+    },
+    {
+      "name": "Idempotent session completion",
+      "status": "passed"
+    },
+    {
+      "name": "Real MongoDB persistence without duplicate records",
+      "status": "passed"
+    },
+    {
+      "name": "Production frontend renders in Chromium",
+      "status": "passed"
+    },
+    {
+      "name": "Production specialist authentication with Secure HttpOnly cookie on localhost",
+      "status": "passed"
+    },
+    {
+      "name": "Specialist lock revokes access",
+      "status": "passed"
+    }
+  ],
+  "counts": {
+    "sessions": 1,
+    "samples": 1,
+    "events": 1,
+    "results": 3,
+    "summaries": 1
+  },
+  "status": "passed",
+  "cleanup": "passed",
+  "finishedAt": "2026-12-22T05:26:04.118Z",
+  "build": {
+    "status": "passed",
+    "initialEvidence": "reports/docker-build.log",
+    "proxyRebuildEvidence": "reports/docker-frontend-rebuild.log"
+  },
+  "engine": "29.10.2",
+  "compose": "5.8.1",
+  "images": [
+    "sha256:d0233089a5e250d80a634e7d6691ea500049e3d87c913cbdceac652daa1d3dc5",
+    "sha256:f87c38d6cef0960cb56ac89c55145be943caa20529d97f644dd3019356ddce72"
+  ]
+}

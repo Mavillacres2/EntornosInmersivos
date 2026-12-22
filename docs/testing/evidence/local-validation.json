@@ -1,0 +1,111 @@
+{
+  "startedAt": "2026-12-22T04:59:13.610Z",
+  "node": "v22.22.0",
+  "baseCommit": "3ada636f494590917326846465a88820949d2864",
+  "workingTree": "uncommitted implementation",
+  "checks": [
+    {
+      "name": "config",
+      "command": "npm run test:config",
+      "status": "passed",
+      "exitCode": 0,
+      "durationMs": 404,
+      "evidence": "reports/config.log"
+    },
+    {
+      "name": "frontend-tests",
+      "command": "npm --prefix frontend test -- --reporter=default --reporter=junit --outputFile=reports/vitest.xml",
+      "status": "passed",
+      "exitCode": 0,
+      "durationMs": 14825,
+      "evidence": "reports/frontend-tests.log"
+    },
+    {
+      "name": "frontend-typecheck",
+      "command": "npm --prefix frontend run typecheck",
+      "status": "passed",
+      "exitCode": 0,
+      "durationMs": 6959,
+      "evidence": "reports/frontend-typecheck.log"
+    },
+    {
+      "name": "frontend-build",
+      "command": "npm --prefix frontend run build",
+      "status": "passed",
+      "exitCode": 0,
+      "durationMs": 12093,
+      "evidence": "reports/frontend-build.log"
+    },
+    {
+      "name": "backend-tests",
+      "command": "npm --prefix backend test",
+      "status": "passed",
+      "exitCode": 0,
+      "durationMs": 4276,
+      "evidence": "reports/backend-tests.log"
+    },
+    {
+      "name": "backend-typecheck",
+      "command": "npm --prefix backend run typecheck",
+      "status": "passed",
+      "exitCode": 0,
+      "durationMs": 2837,
+      "evidence": "reports/backend-typecheck.log"
+    },
+    {
+      "name": "backend-build",
+      "command": "npm --prefix backend run build",
+      "status": "passed",
+      "exitCode": 0,
+      "durationMs": 3644,
+      "evidence": "reports/backend-build.log"
+    },
+    {
+      "name": "mongo-integration",
+      "command": "npm --prefix backend run test:integration",
+      "status": "passed",
+      "exitCode": 0,
+      "durationMs": 3018,
+      "evidence": "reports/mongo-integration.log"
+    },
+    {
+      "name": "playwright",
+      "command": "npm run test:e2e",
+      "status": "passed",
+      "exitCode": 0,
+      "durationMs": 202704,
+      "evidence": "reports/playwright.log"
+    },
+    {
+      "name": "docker-build-and-compose",
+      "status": "passed",
+      "reason": "Validación Docker posterior al reinicio: imágenes, healthchecks, proxy, Chromium, Mongo real, autenticación y recuperación aprobados.",
+      "previousStatus": "blocked",
+      "verifiedAt": "2026-12-22T05:26:04.118Z",
+      "evidence": "docs/testing/evidence/docker-validation.json"
+    },
+    {
+      "name": "actionlint",
+      "status": "passed",
+      "tool": "1.7.12",
+      "evidence": "reports/actionlint.log"
+    },
+    {
+      "name": "protocol-model-visual-diff",
+      "status": "passed",
+      "reason": "Sin cambios en actividades, métricas, escenas, modelos de detección ni recursos visuales existentes."
+    }
+  ],
+  "finishedAt": "2026-12-22T05:03:24.434Z",
+  "counts": {
+    "frontend": 132,
+    "backend": 22,
+    "mongoIntegration": 2,
+    "playwright": 17
+  },
+  "installations": {
+    "root": "npm ci aprobado",
+    "frontend": "npm ci aprobado tras quitar ReadOnly del caché .vite-temp",
+    "backend": "npm ci aprobado"
+  }
+}

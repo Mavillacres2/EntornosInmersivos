@@ -5,6 +5,7 @@ import type {
 } from "../types/BehaviorTypes";
 
 interface CreateSessionPayload {
+  provenance?: ReturnType<typeof import("../config/EvaluationProvenance").getEvaluationProvenance>;
   sessionId: string;
   participantCode: string;
   startedAt: string;

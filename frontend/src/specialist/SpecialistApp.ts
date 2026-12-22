@@ -58,6 +58,17 @@ export class SpecialistApp {
       },
       this.createView()
     );
+    const logout = document.createElement('button');
+    logout.className = 'applicationLogout';
+    logout.textContent = 'Cerrar sesión';
+    logout.addEventListener('click', () => {
+      logout.disabled = true;
+      void SpecialistAccess.lock().then(() => window.location.reload()).catch(() => {
+        logout.disabled = false;
+        logout.textContent = 'No se pudo cerrar. Reintentar';
+      });
+    });
+    layout.querySelector('.specialistSidebar')?.append(logout);
     this.root = layout;
     this.registerNavigation();
     document.body.appendChild(layout);

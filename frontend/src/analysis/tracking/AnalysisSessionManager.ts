@@ -1,3 +1,4 @@
+import { getEvaluationProvenance } from "../config/EvaluationProvenance";
 import type { AnalysisApiClient } from "../api/AnalysisApiClient";
 import type { AnalysisSystemState } from "../types/AnalysisTypes";
 
@@ -129,6 +130,7 @@ export class AnalysisSessionManager {
         sessionId: session.sessionId,
         participantCode: session.participantCode,
         startedAt: session.startedAt,
+        provenance: getEvaluationProvenance(),
         cameraConfiguration: {
           upperBodyCameraConfigured: this.upperBodyCameraConfigured,
           fullBodyCameraConfigured: this.fullBodyCameraConfigured
