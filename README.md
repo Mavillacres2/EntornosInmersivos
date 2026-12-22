@@ -80,7 +80,7 @@ La arquitectura, modelos, variables, DTO, colecciones, indices y matriz de prueb
 
 ## Versionamiento, pruebas y contenedores
 
-Versión global propuesta: **0.1.0**, todavía sin tag ni release publicada.
+Versión global del prototipo: **0.1.0**. Consulte CHANGELOG.md y las Releases de GitHub para los artefactos publicados.
 
 Desde la raíz, instalar herramientas con npm ci y dependencias de cada aplicación con
 npm ci --prefix frontend y npm ci --prefix backend. MongoDB debe estar activo.
