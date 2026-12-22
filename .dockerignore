@@ -1,0 +1,17 @@
+.git
+**/node_modules
+**/dist
+**/.env
+**/.env.*
+**/specialist-credentials.json
+**/reports
+playwright-report
+test-results
+.codex
+release
+
+**/e2e
+**/integration
+**/tests/e2e
+delivery-preview
+delivery-preview.tar.gz

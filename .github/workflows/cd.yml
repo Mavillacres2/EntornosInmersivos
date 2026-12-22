@@ -1,0 +1,160 @@
+name: CD
+on:
+  push:
+    tags:
+      - v[0-9]*.[0-9]*.[0-9]*
+    branches:
+      - "**"
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: Etiqueta existente; dejar vacío para comprobar sin publicar
+        type: string
+        required: false
+      prepare_deployment:
+        description: Solicitar revisión del paquete en el ambiente protegido production (sin servidor)
+        type: boolean
+        default: false
+      dry_run:
+        description: Comprobar entrega sin publicar imágenes, release ni desplegar
+        type: boolean
+        default: true
+permissions:
+  contents: read
+concurrency:
+  group: release-${{ inputs.tag || github.ref }}
+  cancel-in-progress: false
+jobs:
+  validate:
+    runs-on: ubuntu-24.04
+    outputs:
+      tag: ${{ steps.check.outputs.tag }}
+      sha: ${{ steps.check.outputs.sha }}
+      owner: ${{ steps.check.outputs.owner }}
+      publish: ${{ steps.check.outputs.publish }}
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          ref: ${{ inputs.tag || github.sha }}
+          fetch-depth: 0
+      - id: check
+        env:
+          TAG: ${{ inputs.tag || github.ref_name }}
+          OWNER: ${{ github.repository_owner }}
+          EVENT_NAME: ${{ github.event_name }}
+          REF_TYPE: ${{ github.ref_type }}
+          DRY_RUN: ${{ inputs.dry_run }}
+        run: |
+          VERSION=$(cat VERSION)
+          [[ "$VERSION" =~ ^(0|[1-9][0-9]*)[.](0|[1-9][0-9]*)[.](0|[1-9][0-9]*)$ ]]
+          PUBLISH=false
+          if [[ "$EVENT_NAME" == "push" && "$REF_TYPE" == "tag" ]] || [[ "$EVENT_NAME" == "workflow_dispatch" && "$DRY_RUN" == "false" ]]; then
+            [[ "$TAG" =~ ^v(0|[1-9][0-9]*)[.](0|[1-9][0-9]*)[.](0|[1-9][0-9]*)$ ]]
+            test "$VERSION" = "${TAG#v}"
+            test "$(git rev-parse HEAD)" = "$(git rev-list -n 1 "$TAG")"
+            grep -F "## [${TAG#v}] - " CHANGELOG.md
+            git merge-base --is-ancestor HEAD origin/main
+            PUBLISH=true
+          fi
+          echo "publish=$PUBLISH" >> "$GITHUB_OUTPUT"
+          echo "tag=$TAG" >> "$GITHUB_OUTPUT"
+          echo "sha=$(git rev-parse HEAD)" >> "$GITHUB_OUTPUT"
+          echo "owner=${OWNER,,}" >> "$GITHUB_OUTPUT"
+  verify-ci:
+    needs: validate
+    uses: ./.github/workflows/ci.yml
+    with:
+      ref: ${{ needs.validate.outputs.sha }}
+    permissions:
+      contents: read
+    if: needs.validate.outputs.publish == 'true'
+  deliver:
+    needs:
+      - validate
+      - verify-ci
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    environment: release
+    permissions:
+      contents: write
+      packages: write
+      actions: read
+    env:
+      TAG: ${{ needs.validate.outputs.tag }}
+      SHA: ${{ needs.validate.outputs.sha }}
+      IMAGE_BASE: ghcr.io/${{ needs.validate.outputs.owner }}/entornos-inmersivos
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          ref: ${{ needs.validate.outputs.sha }}
+      - uses: actions/download-artifact@v4
+        with:
+          path: release/evidence
+      - name: Rechazar release ya publicada
+        run: |
+          if gh release view "$TAG" > /dev/null 2>&1; then echo "La release ya existe; use otra versión."; exit 1; fi
+      - name: Empaquetar versión y evidencia
+        run: |
+          mkdir -p release/bundle
+          cp docker-compose.yml .env.example VERSION CHANGELOG.md release/bundle/
+          cp -r docs release/bundle/
+          echo "FRONTEND_IMAGE=$IMAGE_BASE-frontend:sha-$SHA" > release/bundle/release.env
+          echo "BACKEND_IMAGE=$IMAGE_BASE-backend:sha-$SHA" >> release/bundle/release.env
+          echo "BUILD_COMMIT=$SHA" >> release/bundle/release.env
+          tar -czf "release/entornos-$TAG.tar.gz" -C release/bundle .
+          tar -czf "release/evidence-$TAG.tar.gz" -C release/evidence .
+          sha256sum release/*.tar.gz > release/SHA256SUMS
+      - name: Iniciar sesión GHCR
+        run: echo "$GH_TOKEN" | docker login ghcr.io -u "${{ github.actor }}" --password-stdin
+      - name: Construir y publicar imágenes inmutables por commit
+        run: |
+          for component in frontend backend; do
+            docker build --build-arg BUILD_COMMIT="$SHA" --label org.opencontainers.image.revision="$SHA" --label org.opencontainers.image.version="$TAG" -f "$component/Dockerfile" -t "$IMAGE_BASE-$component:$TAG" -t "$IMAGE_BASE-$component:sha-$SHA" .
+            docker push "$IMAGE_BASE-$component:sha-$SHA"
+            docker push "$IMAGE_BASE-$component:$TAG"
+          done
+      - name: Publicar release después de CI
+        run: gh release create "$TAG" release/*.tar.gz release/SHA256SUMS --verify-tag --title "EntornosInmersivos $TAG" --notes-file CHANGELOG.md
+    if: needs.validate.outputs.publish == 'true'
+  prepare-deployment:
+    if: inputs.prepare_deployment == true && needs.validate.outputs.publish == 'true'
+    needs:
+      - validate
+      - deliver
+    runs-on: ubuntu-24.04
+    environment: production
+    permissions: {}
+    steps:
+      - run: echo 'Paquete aprobado para revisión. No existe servidor configurado; seguir docs/devops/despliegue.md. Este trabajo no despliega.' >> "$GITHUB_STEP_SUMMARY"
+  delivery-preview:
+    needs: validate
+    if: needs.validate.outputs.publish == 'false'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          ref: ${{ needs.validate.outputs.sha }}
+      - uses: actions/setup-node@v6
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+          cache-dependency-path: package-lock.json
+      - run: npm ci && npm run test:config
+      - run: docker compose config --quiet && docker compose build
+      - name: Preparar paquete de comprobación sin publicación
+        run: |-
+          mkdir -p delivery-preview
+          cp docker-compose.yml .env.example VERSION CHANGELOG.md delivery-preview/
+          cp -r docs delivery-preview/
+          printf 'Solo validación: no se publicaron imágenes ni release. Commit: %s\n' "$GITHUB_SHA" > delivery-preview/VALIDATION-ONLY.txt
+          tar -czf delivery-preview.tar.gz -C delivery-preview .
+          echo 'Entrega verificada en modo de comprobación. Publicación y despliegue omitidos.' >> "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: delivery-preview
+          path: delivery-preview.tar.gz
+          if-no-files-found: error

@@ -4,6 +4,7 @@ import { fileURLToPath } from 'node:url';
 
 export interface AppConfig {
   specialistPasswordHash?: string;
+  specialistUsername?: string;
   port: number;
   mongodbUri: string;
   mongodbDbName: string;
@@ -24,6 +25,7 @@ export function loadConfig(): AppConfig {
   if(!passwordHash){try{passwordHash=JSON.parse(readFileSync(fileURLToPath(new URL('../../specialist-credentials.json',import.meta.url)),'utf8')).passwordHash;}catch{/* Unconfigured access fails closed. */}}
   return {
     specialistPasswordHash:passwordHash,
+    specialistUsername:process.env.SPECIALIST_USERNAME?.trim() || 'especialista',
     port: readPositiveInteger("PORT", 3001),
     mongodbUri: process.env.MONGODB_URI ?? "mongodb://127.0.0.1:27017",
     mongodbDbName: process.env.MONGODB_DB_NAME ?? "entornos_inmersivos",

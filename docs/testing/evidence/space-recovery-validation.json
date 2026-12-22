@@ -1,0 +1,25 @@
+{
+  "verifiedAt": "2026-12-22T06:12:08.2538879Z",
+  "scope": "Repetición después de liberar espacio; datos y cámaras sintéticos",
+  "status": "passed",
+  "integration": {
+    "failed": 0,
+    "log": "reports/login-integration-retry.log",
+    "passed": 2
+  },
+  "playwright": {
+    "failed": 0,
+    "log": "reports/login-e2e-retry.log",
+    "report": "playwright-report/index.html",
+    "passed": 18
+  },
+  "checks": [
+    "checkpoint, Escape y reentrada en aula, nave y museo",
+    "login inicial, credenciales incorrectas, ingreso, recarga y cierre",
+    "persistencia Mongo real y reintentos de API"
+  ],
+  "remaining": [
+    "validación física de cámaras",
+    "advertencias preexistentes del museo"
+  ]
+}

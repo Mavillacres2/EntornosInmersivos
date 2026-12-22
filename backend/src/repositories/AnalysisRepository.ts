@@ -60,6 +60,7 @@ export class AnalysisRepository {
         $setOnInsert: {
           sessionId: payload.sessionId,
           participantCode: payload.participantCode,
+          ...(payload.provenance ? { provenance: payload.provenance } : {}),
           startedAt: new Date(payload.startedAt),
           finishedAt: null,
           status: "active",

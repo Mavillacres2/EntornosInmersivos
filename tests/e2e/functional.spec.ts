@@ -1,0 +1,311 @@
+import { test, expect } from "@playwright/test";
+const api = "http://127.0.0.1:3101/api";
+test.beforeEach(async ({ page }) => {
+  await page.goto("/e2e/harness.html");
+  await expect(page.locator("#output")).toHaveText("ready");
+});
+test("PF-01/11: sesión real y recuperación tras fallo temporal de red", async ({
+  page,
+}) => {
+  await page.route("**/api/sessions", (route) => route.abort());
+  expect(
+    await page.evaluate(async () => {
+      const h = (window as any).testHarness;
+      const s = await h.sessionManager.createSession("SYNTHETIC_E2E");
+      return s.remoteCreated;
+    }),
+  ).toBe(false);
+  await page.unroute("**/api/sessions");
+  expect(
+    await page.evaluate(async () => {
+      const h = (window as any).testHarness;
+      return h.sessionManager.ensureRemoteSession();
+    }),
+  ).toBe(true);
+  await page.evaluate(() => {
+    (window as any).testHarness.sessionManager.dispose();
+  });
+});
+test("PF-02/10/15: cámaras simuladas independientes, desconexión y liberación", async ({
+  page,
+}) => {
+  const result = await page.evaluate(async () => {
+    const h = (window as any).testHarness;
+    await h.cameras.requestPermission();
+    h.cameras.setUpperBodyCamera("cam1");
+    h.cameras.setFullBodyCamera("cam2");
+    await h.cameras.startAll();
+    const status = h.cameras.getStatus();
+    h.tracks.at(-1).end();
+    await Promise.resolve();
+    h.cameras.stopAll();
+    return {
+      status,
+      disconnects: h.disconnects,
+      stopped: h.tracks.every((t: any) => t.stopped),
+    };
+  });
+  expect(result.status.upperBody.selectedDeviceId).toBe("cam1");
+  expect(result.status.fullBody.selectedDeviceId).toBe("cam2");
+  expect(result.disconnects).toContain("full-body");
+  expect(result.stopped).toBe(true);
+});
+test("PF-02 negativo: permisos rechazados y mismo dispositivo", async ({
+  page,
+}) => {
+  const result = await page.evaluate(async () => {
+    const h = (window as any).testHarness;
+    h.devices.denied = true;
+    let denied = false;
+    try {
+      await h.cameras.requestPermission();
+    } catch {
+      denied = true;
+    }
+    h.devices.denied = false;
+    await h.cameras.requestPermission();
+    h.cameras.setUpperBodyCamera("cam1");
+    let duplicate = false;
+    try {
+      h.cameras.setFullBodyCamera("cam1");
+    } catch {
+      duplicate = true;
+    }
+    return { denied, duplicate, status: h.cameras.getStatus() };
+  });
+  expect(result.denied).toBe(true);
+  expect(
+    result.duplicate || result.status.fullBody.selectedDeviceId !== "cam1",
+  ).toBe(true);
+});
+for (const [kind, id] of [
+  ["classroom", "PF-04"],
+  ["space", "PF-05"],
+  ["museum", "PF-06"],
+])
+  test(
+    id + ": cálculo real con respuestas conocidas (" + kind + ")",
+    async ({ page }) => {
+      const r = await page.evaluate(
+        (kind) => (window as any).testHarness.cognitive(kind),
+        kind,
+      );
+      if (kind === "museum") {
+        expect(r.hits).toBe(1);
+        expect(r.errors).toBe(1);
+        expect(r.omissions).toBe(1);
+        expect(r.meanRtMs).toBe(300);
+        expect(r.accuracy).toBeCloseTo(100 / 3);
+      } else {
+        expect(r.totalTrials).toBe(4);
+        expect(r.omissions).toBe(1);
+        expect(r.commissionErrors).toBe(1);
+        expect(r.accuracyPercentage).toBe(50);
+        expect(r.averageReactionTimeMs).toBe(300);
+      }
+    },
+  );
+test("PF-07/08 parcial: extractores reales con orientación y landmarks sintéticos; oclusión", async ({
+  page,
+}) => {
+  const r = await page.evaluate(() => (window as any).testHarness.features());
+  expect(r.frontal.offTaskStarted).toBe(true);
+  expect(r.body.features.available).toBe(true);
+  expect(r.body.features.globalMotorActivity).toBeGreaterThan(0);
+  expect(r.missing.features.available).toBe(false);
+  expect(r.missing.features.globalMotorActivity).toBeNull();
+});
+test("PF-14/16: API real exige autenticación y rechaza multimedia/datos inválidos", async ({
+  request,
+}) => {
+  expect((await request.get(api + "/sessions")).status()).toBe(401);
+  expect(
+    (
+      await request.post(api + "/sessions", {
+        data: { image: "data:image/png;base64,SYNTHETIC" },
+      })
+    ).status(),
+  ).toBe(400);
+  expect(
+    (
+      await request.post(api + "/sessions", { data: { sessionId: "invalid" } })
+    ).status(),
+  ).toBe(400);
+  expect(
+    (
+      await request.post(api + "/auth/login", {
+        data: { username: "especialista", password: "wrong-synthetic" },
+      })
+    ).status(),
+  ).toBe(401);
+  expect(
+    (
+      await request.post(api + "/auth/login", {
+        data: { username: "especialista", password: "synthetic-e2e-password" },
+      })
+    ).status(),
+  ).toBe(200);
+  expect((await request.get(api + "/sessions")).status()).toBe(200);
+});
+test("Interfaz principal carga sin sesión de especialista", async ({
+  page,
+}) => {
+  await page.goto("/");
+  await expect(page.locator("body")).toContainText(
+    /evaluación|evaluacion|especialista/i,
+  );
+});
+
+test("PF-03: calibración real con orientaciones sintéticas y duración original", async ({
+  page,
+}) => {
+  const r = await page.evaluate(() => (window as any).testHarness.calibrate());
+  expect(r.sampleCount).toBeGreaterThanOrEqual(5);
+  expect(r.baselineYaw).toBe(2);
+  expect(r.baselinePitch).toBe(-1);
+});
+test("PF-03 negativo: sin detección no se inventa calibración", async ({
+  page,
+}) => {
+  const error = await page.evaluate(async () => {
+    try {
+      await (window as any).testHarness.calibrate(false);
+      return "";
+    } catch (e) {
+      return String(e);
+    }
+  });
+  expect(error).toContain("estabilidad");
+});
+test("PF-04/05/06/09/12/14/15/16: cálculo → sincronización → API → Mongo → panel real", async ({
+  page,
+}) => {
+  const payloads: unknown[] = [];
+  page.on("request", (request) => {
+    if (request.url().includes("/api/") && request.postData())
+      payloads.push(request.postDataJSON());
+  });
+  const r = await page.evaluate(() =>
+    (window as any).testHarness.runEvaluation(),
+  );
+  expect(r.flushed).toBe(true);
+  expect(r.result.sessionFinished).toBe(true);
+  expect(r.contexts).toHaveLength(3);
+  for (const c of r.contexts) {
+    expect(c.trialNumber).toBe(1);
+    expect(c.distractorActive).toBe(true);
+    expect(c.elapsedSessionTimeMs).toBeGreaterThanOrEqual(0);
+    expect(c.attemptId).toBeTruthy();
+  }
+  await page.evaluate(
+    (id) => (window as any).testHarness.openResults(id),
+    r.sessionId,
+  );
+  await expect(page.locator(".sessionViewContent")).toContainText(
+    "SYNTHETIC_COMPLETE",
+  );
+  const detail = await page.evaluate(async (id) => {
+    const r = await fetch("http://127.0.0.1:3101/api/sessions/" + id, {
+      credentials: "include",
+    });
+    return r.json();
+  }, r.sessionId);
+  expect(detail.session.activityResults).toHaveLength(3);
+  expect(detail.session.summary.sampleCount).toBe(3);
+  expect(detail.session.provenance.version).toBe("0.1.0");
+  for (const payload of payloads)
+    expect(
+      await page.evaluate(
+        (p) => (window as any).testHarness.containsMediaPayload(p),
+        payload,
+      ),
+    ).toBe(false);
+});
+test("CAM2 ausente: permite CAM1 y rechaza seleccionar dispositivo inexistente", async ({
+  page,
+}) => {
+  const r = await page.evaluate(async () => {
+    const h = (window as any).testHarness;
+    h.devices.ids = ["cam1"];
+    await h.cameras.requestPermission();
+    await h.cameras.startAll();
+    let rejected = false;
+    try {
+      h.cameras.setFullBodyCamera("missing");
+    } catch {
+      rejected = true;
+    }
+    const status = h.cameras.getStatus();
+    h.cameras.stopAll();
+    return { status, rejected };
+  });
+  expect(r.status.upperBody.state).toBe("streaming");
+  expect(r.status.fullBody.selectedDeviceId).toBeNull();
+  expect(r.rejected).toBe(true);
+});
+
+test("PF-11: resultado pendiente sobrevive a API caída y se guarda al reintentar", async ({
+  page,
+}) => {
+  await page.route("**/api/sessions/*/activity-results", (route) =>
+    route.abort(),
+  );
+  const id = await page.evaluate(() =>
+    (window as any).testHarness.preparePendingResult(),
+  );
+  expect(
+    await page.evaluate(() => (window as any).testHarness.flushPendingResult()),
+  ).toBe(false);
+  await page.unroute("**/api/sessions/*/activity-results");
+  expect(
+    await page.evaluate(() => (window as any).testHarness.flushPendingResult()),
+  ).toBe(true);
+  await page.evaluate((id) => (window as any).testHarness.openResults(id), id);
+  await expect(page.locator(".sessionViewContent")).toContainText(
+    "SYNTHETIC_BUFFER_RECOVERY",
+  );
+  const detail = await page.evaluate(
+    async (id) =>
+      (
+        await fetch("http://127.0.0.1:3101/api/sessions/" + id, {
+          credentials: "include",
+        })
+      ).json(),
+    id,
+  );
+  expect(detail.session.activityResults).toHaveLength(1);
+  await page.evaluate(() => (window as any).testHarness.disposePendingResult());
+});
+
+test("Login inicial valida credenciales y permite cerrar sesión", async ({
+  page,
+}) => {
+  await page.goto("/");
+  await expect(page.locator("#applicationLogin")).toBeVisible();
+  await expect(page.locator("#specialistApp")).toHaveCount(0);
+  await expect(page.locator("#renderCanvas")).toHaveCount(0);
+  await page.getByLabel("Usuario", { exact: true }).fill("otro");
+  await page
+    .getByLabel("Contraseña", { exact: true })
+    .fill("synthetic-e2e-password");
+  await page.getByRole("button", { name: "Entrar", exact: true }).click();
+  await expect(page.locator(".applicationLoginStatus")).toContainText(
+    "incorrectos",
+  );
+  await page.getByLabel("Usuario", { exact: true }).fill("especialista");
+  await page
+    .getByLabel("Contraseña", { exact: true })
+    .fill("synthetic-e2e-password");
+  await page.getByRole("button", { name: "Entrar", exact: true }).click();
+  await expect(page.locator("#specialistApp")).toBeVisible();
+  await expect(page.locator("#applicationLogin")).toHaveCount(0);
+  await page.reload();
+  await expect(page.locator("#specialistApp")).toBeVisible();
+  // Logout reloads the application; wait for that navigation before checking its UI.
+  await Promise.all([
+    page.waitForEvent("domcontentloaded"),
+    page.getByRole("button", { name: "Cerrar sesión", exact: true }).click(),
+  ]);
+  await expect(page.locator("#applicationLogin")).toBeVisible({ timeout: 20000 });
+  await expect(page.locator("#specialistApp")).toHaveCount(0);
+});
