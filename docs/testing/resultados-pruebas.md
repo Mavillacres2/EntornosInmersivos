@@ -253,3 +253,8 @@ el formulario real y la apertura del panel, con 60 s para arranque en frío en r
 Linux compartidos y captura de errores/HTML/captura sintética ante fallos. No se añade
 reintento automático ni se ignora un fallo. La prueba reforzada aprobó localmente y
 su cambio se vuelve a verificar en GitHub.
+La ejecución duplicada del push ea2b188 también detectó una carrera del test de logout:
+la aserción de 5 s podía ejecutarse mientras la página se recargaba. Se espera ahora el
+evento domcontentloaded de esa navegación y después la visibilidad del login. El caso
+focalizado aprobó localmente. No se modifica el flujo productivo ni se reintentan pruebas
+automáticamente. Se repiten las comprobaciones remotas sobre esta corrección.

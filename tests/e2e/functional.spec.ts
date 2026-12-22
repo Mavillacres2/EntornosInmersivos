@@ -301,9 +301,11 @@ test("Login inicial valida credenciales y permite cerrar sesión", async ({
   await expect(page.locator("#applicationLogin")).toHaveCount(0);
   await page.reload();
   await expect(page.locator("#specialistApp")).toBeVisible();
-  await page
-    .getByRole("button", { name: "Cerrar sesión", exact: true })
-    .click();
-  await expect(page.locator("#applicationLogin")).toBeVisible();
+  // Logout reloads the application; wait for that navigation before checking its UI.
+  await Promise.all([
+    page.waitForEvent("domcontentloaded"),
+    page.getByRole("button", { name: "Cerrar sesión", exact: true }).click(),
+  ]);
+  await expect(page.locator("#applicationLogin")).toBeVisible({ timeout: 20000 });
   await expect(page.locator("#specialistApp")).toHaveCount(0);
 });
