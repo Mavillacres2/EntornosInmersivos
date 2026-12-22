@@ -239,3 +239,17 @@ Esta repetición resuelve el bloqueo registrado anteriormente; usa datos y cáma
 Los avisos previos del museo y la validación con cámaras físicas siguen pendientes.
 Evidencia: [space-recovery-validation.json](evidence/space-recovery-validation.json).
 Logs: reports/login-integration-retry.log y reports/login-e2e-retry.log.
+## Primera comprobación remota en GitHub
+
+Se abrió el PR #6 desde feature/ci-cd-versionamiento sin fusionar ni crear tags.
+CI del PR aprobado en https://github.com/Mavillacres2/EntornosInmersivos/actions/runs/50988888768
+sobre 94eca22af9d9893609fadf365bd23b2ce4e5d977. CD de comprobación aprobado en
+https://github.com/Mavillacres2/EntornosInmersivos/actions/runs/50988826841; deliver y
+prepare-deployment omitidos. No se publicaron imágenes ni release ni se desplegó.
+
+La ejecución CI del push inicial detectó un timeout de 30 s en el navegador del smoke
+Docker, mientras la del PR aprobó con el mismo commit. Se reforzó el test para requerir
+el formulario real y la apertura del panel, con 60 s para arranque en frío en runners
+Linux compartidos y captura de errores/HTML/captura sintética ante fallos. No se añade
+reintento automático ni se ignora un fallo. La prueba reforzada aprobó localmente y
+su cambio se vuelve a verificar en GitHub.

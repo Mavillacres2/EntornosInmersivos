@@ -1,7 +1,7 @@
 {
-  "startedAt": "2026-12-22T05:25:05.452Z",
+  "startedAt": "2026-12-22T06:22:05.544Z",
   "scope": "Isolated production Docker images; synthetic data and credentials; no physical cameras",
-  "project": "entornos-check-1797917105293",
+  "project": "entornos-check-1797920525392",
   "checks": [
     {
       "name": "Compose configuration",
@@ -48,7 +48,11 @@
       "status": "passed"
     },
     {
-      "name": "Production frontend renders in Chromium",
+      "name": "Production login renders in Chromium",
+      "status": "passed"
+    },
+    {
+      "name": "Production login form opens specialist dashboard",
       "status": "passed"
     },
     {
@@ -69,16 +73,5 @@
   },
   "status": "passed",
   "cleanup": "passed",
-  "finishedAt": "2026-12-22T05:26:04.118Z",
-  "build": {
-    "status": "passed",
-    "initialEvidence": "reports/docker-build.log",
-    "proxyRebuildEvidence": "reports/docker-frontend-rebuild.log"
-  },
-  "engine": "29.10.2",
-  "compose": "5.8.1",
-  "images": [
-    "sha256:d0233089a5e250d80a634e7d6691ea500049e3d87c913cbdceac652daa1d3dc5",
-    "sha256:f87c38d6cef0960cb56ac89c55145be943caa20529d97f644dd3019356ddce72"
-  ]
+  "finishedAt": "2026-12-22T06:23:03.302Z"
 }

@@ -83,6 +83,8 @@ async function waitForApi() {
   throw Error("API did not recover within 60 seconds");
 }
 let browser;
+let browserPage;
+const browserErrors = [];
 try {
   compose("config", "--quiet");
   record("Compose configuration");
@@ -242,21 +244,35 @@ try {
   });
   const context = await browser.newContext();
   const page = await context.newPage();
-  await page.goto(base);
-  await page.waitForFunction(() =>
-    /evaluaci[oó]n|especialista/i.test(document.body.innerText),
+  browserPage = page;
+  page.on("pageerror", (error) => browserErrors.push(error.message));
+  page.on("requestfailed", (request) =>
+    browserErrors.push(
+      request.method() +
+        " " +
+        request.url() +
+        " " +
+        request.failure()?.errorText,
+    ),
   );
-  record("Production frontend renders in Chromium");
-  const login = await page.evaluate(async (password) => {
-    const r = await fetch("/api/auth/login", {
-      method: "POST",
-      credentials: "include",
-      headers: { "content-type": "application/json" },
-      body: JSON.stringify({ username: "especialista", password }),
-    });
-    return r.status;
-  }, password);
-  assert.equal(login, 200);
+  await page.goto(base);
+  // Cold software rendering on shared Linux runners can take longer than 30s.
+  // Require the real login and dashboard rather than accepting generic page text.
+  await page
+    .locator("#applicationLogin")
+    .waitFor({ state: "visible", timeout: 60000 });
+  record("Production login renders in Chromium");
+  await page.locator("#loginUsername").fill("especialista");
+  await page.locator("#loginPassword").fill(password);
+  const submit = page.locator(".applicationLoginSubmit");
+  await page.waitForFunction(
+    () => !document.querySelector(".applicationLoginSubmit")?.disabled,
+  );
+  await submit.click();
+  await page
+    .locator("#specialistApp")
+    .waitFor({ state: "visible", timeout: 60000 });
+  record("Production login form opens specialist dashboard");
   const detail = await page.evaluate(async (id) => {
     const r = await fetch("/api/sessions/" + id, { credentials: "include" });
     return { status: r.status, body: await r.json() };
@@ -282,6 +298,20 @@ try {
   report.status = "passed";
 } catch (error) {
   report.status = "failed";
+  report.browserErrors = browserErrors;
+  if (browserPage) {
+    try {
+      await browserPage.screenshot({
+        path: "reports/docker-browser-failure.png",
+      });
+      fs.writeFileSync(
+        "reports/docker-browser-failure.html",
+        await browserPage.content(),
+      );
+    } catch {
+      /* Preserve the original test failure. */
+    }
+  }
   report.error = String(error);
   process.exitCode = 1;
   console.error(String(error));

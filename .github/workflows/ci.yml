@@ -77,7 +77,7 @@ jobs:
         image: mongo:7.0.16
         ports:
           - 27017:27017
-        options: "--health-cmd \"mongosh --quiet --eval 'quit(db.adminCommand({ping:1}).ok ? 0 : 1)'\" --health-interval 10s --health-timeout 5s --health-retries 10"
+        options: '--health-cmd "mongosh --quiet --eval ''quit(db.adminCommand({ping:1}).ok ? 0 : 1)''" --health-interval 10s --health-timeout 5s --health-retries 10'
     env:
       TEST_MONGODB_URI: mongodb://127.0.0.1:27017
     steps:
@@ -138,6 +138,7 @@ jobs:
           path: |
             docker-smoke.log
             reports/docker-validation.log
+            reports/docker-browser-failure.*
             docs/testing/evidence/docker-validation.json
       - run: docker compose down -v
         if: always()
