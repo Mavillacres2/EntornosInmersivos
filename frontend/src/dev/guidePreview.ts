@@ -23,16 +23,16 @@ toolbar.style.cssText = 'position:fixed;top:4px;left:50%;transform:translateX(-5
 toolbar.innerHTML = '<summary style="cursor:pointer">Revisión local · sin cámaras ni sesión clínica</summary><label>Escenario <select aria-label="Escenario de revisión"><option value="classroom">Aula</option><option value="space">Estación espacial</option><option value="museum">Museo</option></select></label><button type="button" id="review-photo">Vista general para comparar</button><button type="button" id="review-benchmark">Medir materiales y guía (21 s)</button><button type="button" id="review-log">Exportar registro de voz</button><output id="reviewDiagnostics" style="display:block;white-space:pre-wrap"></output><pre id="benchmarkResults" style="white-space:pre-wrap"></pre>';
 document.body.append(toolbar);
 const renderMeasurements=document.createElement('pre');renderMeasurements.id='reviewMeasurements';renderMeasurements.style.whiteSpace='pre-wrap';toolbar.append(renderMeasurements);
-function load(theme: WorldTheme): void {
+function load(theme: WorldTheme, explorationPosition?: readonly number[]): void {
   history.replaceState(null, '', `?world=${theme}`);
   generation++;recorder?.dispose();recorder=null; controller?.dispose(); controller = null; scene?.dispose(); scene = null;
   let activityState='exploration';
-  const reviewSink:ActivityTelemetrySink={onStateChange:state=>{activityState=state;},onBlockStart:()=>{},onTrialStart:()=>{},onTrialEnd:()=>{},onDistractor:()=>{},onActivityResult:()=>{}};
+  const reviewSink:ActivityTelemetrySink={onExploreAgain:position=>load(theme,position),onStateChange:state=>{activityState=state;},onBlockStart:()=>{},onTrialStart:()=>{},onTrialEnd:()=>{},onDistractor:()=>{},onActivityResult:()=>{}};
   const returnToReview = () => { recorder?.dispose(); recorder = null; controller?.dispose(); controller = null; scene = null; toolbar.open = true; };
   controller = theme === 'classroom' ? new ClassroomScene(engine, canvas, returnToReview,reviewSink)
     : theme === 'space' ? new SpaceStationScene(engine, canvas, returnToReview,reviewSink)
       : new VisualDiscriminationScene(engine, canvas, returnToReview,reviewSink);
-  scene = controller.create(); toolbar.open = false;
+  scene = controller.create(); if(explorationPosition) controller.restoreExplorationPosition(explorationPosition); toolbar.open = false;
   recorder=new RenderingReviewRecorder(scene,theme,()=>activityState);
 }
 const select = toolbar.querySelector('select')!;

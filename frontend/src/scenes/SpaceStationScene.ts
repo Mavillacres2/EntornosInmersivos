@@ -1,3 +1,4 @@
+import { ActivityCheckpoint, CHECKPOINT_POSITIONS } from '../environment/ActivityCheckpoint';
 import { getExplorationSoundEnabled, saveExplorationSoundEnabled } from "../ui/ExplorationPreferences";
 import { VirtualGuideManager } from '../guides/VirtualGuideManager';
 import { ExplorationVisuals } from '../environment/ExplorationVisuals';
@@ -53,6 +54,20 @@ export class SpaceStationScene {
   private unsubscribePointerLock: (() => void) | null = null;
   private stationAudioEnabled = getExplorationSoundEnabled();
   private evaluationStarted = false;
+  private checkpoint: ActivityCheckpoint | null = null;
+  private returnPosition: [number, number, number] | null = null;
+  private readonly escapeActivity = (event: KeyboardEvent): void => {
+    if (event.code !== 'Escape' || event.repeat || !this.evaluationStarted) return;
+    event.preventDefault();event.stopImmediatePropagation();
+    if (this.returnPosition && this.telemetry?.onExploreAgain) this.telemetry.onExploreAgain(this.returnPosition);
+    else this.onReturnToMenu();
+  };
+
+  restoreExplorationPosition(position: readonly number[]): void {
+    const camera = this.scene?.activeCamera;
+    if (camera) camera.position.set(position[0]!, position[1]!, position[2]!);
+    this.checkpoint?.requireExit();
+  }
   private readonly handleExplorationPointerDownBound = (): void => {
     this.startStationAudio();
   };
@@ -164,10 +179,16 @@ export class SpaceStationScene {
       });
     }
 
+    this.checkpoint = new ActivityCheckpoint(scene, CHECKPOINT_POSITIONS.space,
+      () => !this.evaluationStarted && !this.guide?.isOpen,
+      () => { void this.beginEvaluationFlow(); });
+    document.addEventListener('keydown', this.escapeActivity, true);
     return scene;
   }
 
   dispose(): void {
+    document.removeEventListener('keydown', this.escapeActivity, true);
+    this.checkpoint?.dispose(); this.checkpoint = null;
     this.guide?.dispose(); this.guide = null;
     this.explorationVisuals?.dispose(); this.explorationVisuals = null;
     this.removeExplorationPanel();
@@ -279,6 +300,9 @@ export class SpaceStationScene {
       return;
     }
 
+    const position = scene.activeCamera?.position;
+    this.returnPosition = position ? [position.x, position.y, position.z] : null;
+    this.checkpoint?.setActive(false);
     this.evaluationStarted = true;
     this.guide?.dispose(); this.guide = null;
     this.explorationVisuals?.dispose(); this.explorationVisuals = null;

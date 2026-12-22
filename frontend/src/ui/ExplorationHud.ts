@@ -43,14 +43,14 @@ export class ExplorationHud {
       <div class="worldMission">
         <span class="worldMode">EXPLORA A TU RITMO</span>
         <h1>${world.invitation}</h1>
-        <p class="worldDescription">${world.description}</p>
+        <p class="worldDescription">Busca el círculo amarillo de luz y entra para jugar. Pulsa Esc durante la actividad para volver a explorar.</p>
         <div class="worldMissionActions"></div>
         <details class="worldHelp">
           <summary>${worldIcon("help")} Cómo jugar <span class="worldHelpPlus" aria-hidden="true">+</span></summary>
           <ol>
             <li><span class="worldStep">1</span><div><strong>Camina por el mundo</strong><p>Usa <kbd>W</kbd> <kbd>A</kbd> <kbd>S</kbd> <kbd>D</kbd> o las flechas <span aria-label="arriba, izquierda, abajo, derecha">↑ ← ↓ →</span>.</p></div></li>
             <li><span class="worldStep">2</span><div><strong>Mira a tu alrededor</strong><p>Elige «Explorar» y mueve el ratón. <kbd>Esc</kbd> o <kbd>Q</kbd> libera el ratón.</p></div></li>
-            <li><span class="worldStep">3</span><div><strong>Empieza cuando quieras</strong><p>${world.activity} Primero practicarás.</p></div></li>
+            <li><span class="worldStep">3</span><div><strong>Entra en la luz amarilla</strong><p>${world.activity} Primero practicarás.</p></div></li>
           </ol>
         </details>
         <p class="worldStatus" role="status" aria-live="polite"></p>
@@ -68,7 +68,7 @@ export class ExplorationHud {
       if (this.locked) options.onRelease();
       else options.onExplore();
     });
-    this.startButton = this.button("¡A jugar!", "arrow", "worldStart", options.onStart);
+    this.startButton = this.button("Ver instrucciones", "arrow", "worldStart", options.onStart);
     this.root.querySelector(".worldMissionActions")!.append(this.lookButton, this.startButton);
     this.status = this.root.querySelector(".worldStatus")!;
     this.help = this.root.querySelector("details")!;
