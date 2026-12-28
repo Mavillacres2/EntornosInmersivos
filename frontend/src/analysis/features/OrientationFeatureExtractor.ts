@@ -2,6 +2,7 @@ import type {
   HeadCalibration,
   HeadOrientation
 } from "../types/AnalysisTypes";
+import { angularDifference } from "./FeatureMath";
 
 export interface OrientationFeatures {
   relativeYaw: number;
@@ -45,9 +46,9 @@ export class OrientationFeatureExtractor {
       return null;
     }
 
-    const relativeYaw = orientation.yaw - this.calibration.baselineYaw;
-    const relativePitch = orientation.pitch - this.calibration.baselinePitch;
-    const relativeRoll = orientation.roll - this.calibration.baselineRoll;
+    const relativeYaw = angularDifference(orientation.yaw, this.calibration.baselineYaw);
+    const relativePitch = angularDifference(orientation.pitch, this.calibration.baselinePitch);
+    const relativeRoll = angularDifference(orientation.roll, this.calibration.baselineRoll);
     const orientationDeviation = Math.hypot(relativeYaw, relativePitch);
     const onTaskOrientation =
       orientationDeviation <= this.deviationThresholdDegrees;

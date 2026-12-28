@@ -14,7 +14,18 @@ async function singleCameraSetup(page: Page): Promise<void> {
     state.cameraOnlyCanvas = canvas;
     state.cameraOnlyDrawTimer = setInterval(() => canvas.getContext("2d")!.fillRect(0, 0, 640, 480), 40);
     const devices = new EventTarget() as any;
-    devices.getUserMedia = async () => canvas.captureStream(24);
+    devices.getUserMedia = async () => {
+      const stream = canvas.captureStream(24);
+      // The synthetic device must report the same identifier as enumerateDevices.
+      // Keep the production check that rejects a different physical camera.
+      for (const track of stream.getVideoTracks()) {
+        const originalSettings = track.getSettings.bind(track);
+        Object.defineProperty(track, "getSettings", {
+          value: () => ({ ...originalSettings(), deviceId: "only-cam1" })
+        });
+      }
+      return stream;
+    };
     devices.enumerateDevices = async () => [{ kind: "videoinput", deviceId: "only-cam1", groupId: "g1", label: "CAM1 sintética" }];
     Object.defineProperty(navigator, "mediaDevices", { configurable: true, value: devices });
     state.Worker = class {
@@ -264,7 +275,7 @@ test("PF-03: calibración real con orientaciones sintéticas y duración origina
   page,
 }) => {
   const r = await page.evaluate(() => (window as any).testHarness.calibrate());
-  expect(r.sampleCount).toBeGreaterThanOrEqual(5);
+  expect(r.sampleCount).toBeGreaterThanOrEqual(6);
   expect(r.baselineYaw).toBe(2);
   expect(r.baselinePitch).toBe(-1);
 });
@@ -279,7 +290,7 @@ test("PF-03 negativo: sin detección no se inventa calibración", async ({
       return String(e);
     }
   });
-  expect(error).toContain("estabilidad");
+  expect(error).toContain("imágenes nuevas y continuas del rostro");
 });
 test("PF-04/05/06/09/12/14/15/16: cálculo → sincronización → API → Mongo → panel real", async ({
   page,

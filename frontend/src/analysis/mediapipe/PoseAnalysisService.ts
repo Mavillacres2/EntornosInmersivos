@@ -1,6 +1,7 @@
 import { visionImage } from "./VisionVideo";
 import type { VisionVideo } from "./VisionVideo";
 import { VISION_CONFIG } from "../config/AnalysisConfig";
+import { isUsableLandmark } from "../features/FeatureMath";
 import { PoseLandmarker } from "@mediapipe/tasks-vision";
 import type { NormalizedLandmark } from "@mediapipe/tasks-vision";
 
@@ -84,8 +85,8 @@ export class PoseAnalysisService {
       const result = this.landmarker.detectForVideo(visionImage(video), monotonicTimestamp);
       const landmarks = result.landmarks[0];
 
-      if (!landmarks) {
-        return unavailablePose(null, true, monotonicTimestamp);
+      if (!landmarks || result.landmarks.length !== 1) {
+        return unavailablePose(result.landmarks.length > 1 ? "Hay más de una persona en el encuadre. Deje únicamente al participante." : null, true, monotonicTimestamp);
       }
 
       const visibleCount = this.requiredIndices.filter((index) =>
@@ -101,8 +102,8 @@ export class PoseAnalysisService {
 
       return {
         landmarks: mappedLandmarks,
-        quality: ratio >= 0.85 ? "good" : ratio >= 0.6 ? "fair" : "low",
-        requiredLandmarksVisible: ratio >= 0.6,
+        quality: visibleCount === this.requiredIndices.length ? "good" : ratio >= 0.6 ? "fair" : "low",
+        requiredLandmarksVisible: visibleCount === this.requiredIndices.length,
         diagnostics: {
           detectionAttempted: true,
           poseDetected: true,
@@ -138,7 +139,7 @@ export class PoseAnalysisService {
         delegate
       },
       runningMode: "VIDEO",
-      numPoses: 1,
+      numPoses: 2,
       minPoseDetectionConfidence: VISION_CONFIG.poseConfidence,
       minPosePresenceConfidence: VISION_CONFIG.poseConfidence,
       minTrackingConfidence: VISION_CONFIG.poseConfidence,
@@ -148,7 +149,7 @@ export class PoseAnalysisService {
 
   private isVisible(landmark: NormalizedLandmark | undefined): boolean {
     return Boolean(
-      landmark && finiteVisibility(landmark.visibility) >= this.minimumVisibility
+      landmark && isUsableLandmark({ ...landmark, visibility: finiteVisibility(landmark.visibility) }, this.minimumVisibility)
     );
   }
 }

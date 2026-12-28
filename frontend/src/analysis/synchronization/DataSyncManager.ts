@@ -101,6 +101,7 @@ export class DataSyncManager {
     }
 
     const sample: BehaviorSample = {
+      measurementVersion: "camera-quality-v2",
       ...(context.attemptId ? { attemptId: context.attemptId } : {}),
       sampleId: crypto.randomUUID(),
       sessionId: context.sessionId,

@@ -15,6 +15,8 @@ interface CameraSlot {
   error: string | null;
   stream: MediaStream | null;
   video: HTMLVideoElement;
+  generation: number;
+  starting: Promise<MediaStream> | null;
 }
 
 export class CameraManager {
@@ -200,6 +202,8 @@ export class CameraManager {
       state: "idle",
       error: null,
       stream: null,
+      generation: 0,
+      starting: null,
       video
     };
   }
@@ -266,15 +270,31 @@ export class CameraManager {
       this.stopCamera(role);
     }
 
+    if (slot.selectedDeviceId === deviceId && slot.stream?.active) return;
+
     slot.selectedDeviceId = deviceId;
     slot.state = deviceId ? "selected" : "unavailable";
     slot.error = null;
     this.emitStatus();
   }
 
-  private async startCamera(role: PhysicalCameraRole): Promise<MediaStream> {
+  private startCamera(role: PhysicalCameraRole): Promise<MediaStream> {
+    const slot = this.slots[role];
+    if (slot.starting) return slot.starting;
+    const operation = this.openCamera(role);
+    slot.starting = operation;
+    void operation.finally(() => {
+      if (slot.starting === operation) slot.starting = null;
+    }).catch(() => undefined);
+    return operation;
+  }
+
+  private async openCamera(role: PhysicalCameraRole): Promise<MediaStream> {
     const slot = this.slots[role];
     const deviceId = slot.selectedDeviceId;
+    const generation = ++slot.generation;
+    let openedStream: MediaStream | null = null;
+    const current = () => slot.generation === generation && slot.selectedDeviceId === deviceId;
 
     if (!deviceId) {
       slot.state = "unavailable";
@@ -299,22 +319,28 @@ export class CameraManager {
           deviceId: { exact: deviceId }
         }
       });
+      openedStream = stream;
+      if (!current()) throw new Error("Apertura de cámara cancelada; la selección cambió.");
+      const actualId = stream.getVideoTracks()[0]?.getSettings?.().deviceId;
+      if (actualId && actualId !== deviceId) throw new Error("El navegador abrió una cámara distinta de la seleccionada.");
 
       slot.stream = stream;
       slot.video.srcObject = stream;
       stream.getVideoTracks().forEach((track) => {
         track.addEventListener(
           "ended",
-          () => this.handleTrackEnded(role),
+          () => { if (slot.stream === stream) this.handleTrackEnded(role); },
           { once: true }
         );
       });
       await slot.video.play();
+      if (!current()) throw new Error("Apertura de cámara cancelada.");
       slot.state = "streaming";
       this.emitStatus();
       return stream;
     } catch (error) {
-      slot.stream?.getTracks().forEach((track) => track.stop());
+      openedStream?.getTracks().forEach((track) => track.stop());
+      if (!current()) throw error;
       slot.stream = null;
       slot.video.pause();
       slot.video.srcObject = null;
@@ -327,9 +353,11 @@ export class CameraManager {
 
   private stopCamera(role: PhysicalCameraRole): void {
     const slot = this.slots[role];
-
-    slot.stream?.getTracks().forEach((track) => track.stop());
+    slot.generation++;
+    slot.starting = null;
+    const previous = slot.stream;
     slot.stream = null;
+    previous?.getTracks().forEach((track) => track.stop());
     slot.video.pause();
     slot.video.srcObject = null;
     slot.state = slot.selectedDeviceId ? "selected" : "idle";
@@ -344,14 +372,13 @@ export class CameraManager {
 
       if (slot.selectedDeviceId && !this.hasDevice(slot.selectedDeviceId)) {
         this.stopCamera(role);
-        slot.selectedDeviceId = null;
+        // Keep this exact device for recovery; never replace CAM1 with a different view.
         slot.state = "unavailable";
         slot.error = "La camara fue desconectada.";
         this.awaitingRecovery.add(role);
         this.disconnectListeners.forEach((listener) => listener(role));
       }
     });
-    this.assignInitialSelections(this.devices);
     this.awaitingRecovery.forEach((role) => this.scheduleRecovery(role));
     this.emitStatus();
   }
@@ -359,6 +386,8 @@ export class CameraManager {
   private handleTrackEnded(role: PhysicalCameraRole): void {
     const slot = this.slots[role];
 
+    slot.generation++;
+    slot.starting = null;
     slot.stream = null;
     slot.video.srcObject = null;
     slot.state = "unavailable";

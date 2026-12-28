@@ -14,13 +14,27 @@ function setup(){
   const sink={start:vi.fn(),recordFeatures:vi.fn(),recordBehaviorEvent:vi.fn()};
   const video={srcObject:{},videoWidth:640,videoHeight:480};
   const manager=new BehaviorTrackingManager(ANALYSIS_CONFIG,{getVideoElement:()=>video} as never,media as never,sink as never,adapter);
-  const fire=()=>{const [id,callback]=[...callbacks.entries()][0]!;callbacks.delete(id);callback(1000);};
+  const fire=(timestamp=1000)=>{const [id,callback]=[...callbacks.entries()][0]!;callbacks.delete(id);callback(timestamp);};
   const frame:UpperBodyAnalysisFrame={timestampMs:1000,headOrientation:null,faceLandmarks:null,faceDetected:false,faceUpdated:false,poseLandmarks:null,poseUpdated:false,quality:"unavailable"};
   return {callbacks,adapter,resolve,media,sink,manager,fire,frame};
 }
 afterEach(()=>{vi.useRealTimers();vi.unstubAllGlobals();});
 
 describe("asynchronous analysis lifecycle",()=>{
+  it("deja de guardar mediciones antiguas si el análisis falla después de una detección",async()=>{
+    const test=setup();
+    const pose=Array.from({length:33},(_,i)=>({x:i===11?0.4:i===12?0.6:0.5,y:0.5,z:0,visibility:1}));
+    Object.assign(test.media,{analyzeFullBody:vi.fn(async()=>{throw new Error('worker failed');})});
+    test.manager.start();test.fire();
+    test.resolve({...test.frame,poseLandmarks:pose,poseUpdated:true,poseQuality:'good'});
+    await vi.waitFor(()=>expect(test.callbacks.size).toBe(1));
+    expect(test.sink.recordFeatures.mock.calls.at(-1)?.[0].trunk.available).toBe(true);
+    test.fire(2000);
+    await vi.waitFor(()=>expect(test.callbacks.size).toBe(1));
+    expect(test.sink.recordFeatures.mock.calls.at(-1)?.[0].trunk.available).toBe(false);
+    expect(test.sink.recordFeatures.mock.calls.at(-1)?.[0].trunk.movementMagnitude).toBeNull();
+    test.manager.stop();
+  });
   it("comprueba y calibra solo CAM1 sin solicitar inferencias ni datos de CAM2", async () => {
     vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout", "performance"] });
     vi.stubGlobal("window", {
@@ -29,6 +43,7 @@ describe("asynchronous analysis lifecycle",()=>{
     });
     vi.stubGlobal("HTMLMediaElement", { HAVE_CURRENT_DATA: 2 });
     const upper = { readyState: 2, videoWidth: 640, videoHeight: 480, paused: false,
+      get currentTime() { return performance.now() / 1000; },
       srcObject: { active: true, getVideoTracks: () => [{ readyState: "live" }] } };
     const full = { readyState: 0, videoWidth: 0, videoHeight: 0, srcObject: null };
     const frame: UpperBodyAnalysisFrame = { timestampMs: 0, headOrientation: { yaw: 10, pitch: 2, roll: -1 },
@@ -49,9 +64,14 @@ describe("asynchronous analysis lifecycle",()=>{
     const calibration = manager.calibrateHead();
     await vi.advanceTimersByTimeAsync(3100);
     expect(await calibration).toMatchObject({ baselineYaw: 10, baselinePitch: 2, baselineRoll: -1 });
-    expect((await calibration).sampleCount).toBeGreaterThanOrEqual(5);
+    expect((await calibration).sampleCount).toBeGreaterThanOrEqual(6);
     expect(media.analyzeFullBody).not.toHaveBeenCalled();
     expect(sink.recordFeatures).not.toHaveBeenCalled();
+    // A frozen webcam is not a valid framing check, even if its last detection was good.
+    Object.defineProperty(upper, "currentTime", { value: upper.currentTime, configurable: true });
+    const frozenCheck = manager.checkCameraPosition();
+    await vi.advanceTimersByTimeAsync(1200);
+    expect(await frozenCheck).toMatchObject({ upperBody: { adequate: false, quality: "low" } });
   });
 
   it("no acumula fotogramas y conserva el contexto capturado aunque cambie el escenario antes de responder",async()=>{

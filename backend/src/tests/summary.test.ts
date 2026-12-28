@@ -9,6 +9,23 @@ import {
 
 const sessionId = "00000000-0000-4000-8000-000000000001";
 
+test("unavailable measurements never contribute stale values and coverage is explicit", () => {
+  const good = createSample("01", 100, 2, true);
+  good.measurementVersion = "camera-quality-v2";
+  assert.equal(behaviorSampleSchema.parse(good).measurementVersion, "camera-quality-v2");
+  const lost = createSample("02", 200, 99, false);
+  lost.upperCamera.head.available = false;
+  lost.upperCamera.trunk.available = false;
+  lost.fullBodyCamera.available = false;
+  const summary = buildSessionSummary(sessionId, [good, lost], []);
+  assert.equal(summary.evaluationOnly.headMovementMean, 2);
+  assert.equal(summary.evaluationOnly.trunkMovementMean, 2);
+  assert.equal(summary.evaluationOnly.globalMotorActivityMean, 2);
+  assert.equal(summary.evaluationOnly.offTaskOrientationPercentage, 0);
+  assert.deepEqual(summary.evaluationOnly.dataQuality, { storedSamples: 2, headMeasuredSamples: 1, trunkMeasuredSamples: 1, bodyMeasuredSamples: 1 });
+  assert.deepEqual(summary.evaluationOnly.measurementVersions, ["camera-quality-v2", "legacy"]);
+});
+
 test("session summary aggregates movement, orientation and distractor response", () => {
   const samples = [createSample("01", 100, 1, true), createSample("02", 200, 3, false)];
   const events = [

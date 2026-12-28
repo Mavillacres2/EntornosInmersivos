@@ -65,7 +65,11 @@ export class FaceAnalysisService {
     try {
       const result = this.landmarker.detectForVideo(visionImage(video), monotonicTimestamp);
       const raw = result.faceLandmarks[0];
-      if (!raw?.length || raw.some(p => ![p.x, p.y, p.z].every(Number.isFinite))) return this.unavailable();
+      if (result.faceLandmarks.length !== 1 || !raw?.length || raw.some(p => ![p.x, p.y, p.z].every(Number.isFinite))) return this.unavailable();
+      if (![10, 152, 234, 454].every(index => {
+        const point = raw[index];
+        return point && point.x >= 0 && point.x <= 1 && point.y >= 0 && point.y <= 1;
+      })) return this.unavailable();
       const orientation = this.readTransformation(result);
       if (orientation) {
         for (const axis of ["yaw", "pitch", "roll"] as const) {
@@ -128,7 +132,7 @@ export class FaceAnalysisService {
         delegate
       },
       runningMode: "VIDEO",
-      numFaces: 1,
+      numFaces: 2,
       minFaceDetectionConfidence: VISION_CONFIG.faceConfidence,
       minFacePresenceConfidence: VISION_CONFIG.faceConfidence,
       minTrackingConfidence: VISION_CONFIG.faceConfidence,

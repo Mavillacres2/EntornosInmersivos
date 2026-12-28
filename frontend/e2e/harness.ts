@@ -155,6 +155,7 @@ async function calibrate(valid = true) {
     readyState: 4,
     videoWidth: 640,
     videoHeight: 480,
+    get currentTime() { return performance.now() / 1000; },
   };
   const media = {
     initialize: async () => {},
@@ -162,6 +163,8 @@ async function calibrate(valid = true) {
     resetBodyAnalysis: () => {},
     analyzeUpperBody: async () => ({
       headOrientation: valid ? { yaw: 2, pitch: -1, roll: 0 } : null,
+      faceDetected: valid,
+      quality: valid ? "good" : "unavailable",
     }),
   };
   const tracker = new BehaviorTrackingManager(
