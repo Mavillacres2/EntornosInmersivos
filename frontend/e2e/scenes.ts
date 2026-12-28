@@ -11,6 +11,7 @@ const engine = new Engine(canvas, true);
 window.addEventListener("resize", () => engine.resize());
 let scene: any = null,
   scenario: any = null;
+let generation = 0;
 const events: any[] = [];
 const analysis: any = {
   getSessionId: () => crypto.randomUUID(),
@@ -37,6 +38,7 @@ const journey = new EvaluationJourney(
   canvas,
   analysis,
   (id, sink, onExit) => {
+    generation++;
     scenario =
       id === "classroom"
         ? new ClassroomScene(engine, canvas, onExit, sink)
@@ -77,6 +79,8 @@ Object.assign(window, {
       task.startBlock(0);
     },
     snapshot: () => ({
+      generation,
+      renderedFrames: scene?.getFrameId() ?? 0,
       active: scenario?.evaluationStarted,
       ready: Boolean(scenario?.activity ?? scenario?.controller),
       events,
@@ -93,6 +97,7 @@ Object.assign(window, {
             : "museum";
       const p = CHECKPOINT_POSITIONS[theme];
       scene.activeCamera.position.set(p[0] + (inside ? 0 : 2), 1.65, p[2]);
+      return scene.getFrameId();
     },
   },
 });
