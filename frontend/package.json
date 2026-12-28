@@ -1,17 +1,19 @@
 {
   "name": "escenario",
   "private": true,
-  "version": "0.0.0",
+  "version": "0.1.0",
   "type": "module",
   "scripts": {
     "dev": "vite",
-    "build": "node scripts/validate-guide-assets.mjs && node scripts/validate-guide-assets.mjs src/guides/host-narration.es.json && node scripts/validate-guide-models.mjs && tsc && vite build",
-    "test": "vitest run src/analysis/tests src/environment/tests src/guides/tests src/flow/tests",
+    "build": "npm run assets:check && tsc && vite build",
+    "test": "vitest run src",
     "guides:envelopes": "node scripts/build-guide-envelopes.mjs",
     "guides:check": "node scripts/validate-guide-assets.mjs",
     "models:build": "node scripts/build-guide-models.mjs",
     "models:check": "node scripts/validate-guide-models.mjs",
-    "preview": "vite preview"
+    "preview": "vite preview",
+    "typecheck": "tsc --noEmit",
+    "assets:check": "node scripts/validate-guide-assets.mjs && node scripts/validate-guide-assets.mjs src/guides/host-narration.es.json && node scripts/validate-guide-models.mjs && node scripts/validate-static-assets.mjs"
   },
   "devDependencies": {
     "@types/node": "^24.19.2",
@@ -23,5 +25,8 @@
     "@babylonjs/core": "^9.25.0",
     "@babylonjs/loaders": "^9.25.0",
     "@mediapipe/tasks-vision": "^1.0.1"
+  },
+  "engines": {
+    "node": ">=22.22.0 <23"
   }
 }

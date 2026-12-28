@@ -287,6 +287,18 @@ export class EvaluationSetupView {
     );
   }
 
+  setDetectorsLoading(loading: boolean): void {
+    if (loading) {
+      this.setMessage("Cargando detectores uno a uno… La primera carga puede tardar. Mantenga esta pestaña abierta.");
+      this.calibrationProgress?.removeAttribute("value");
+      this.calibrationProgress?.setAttribute("aria-label", "Cargando detectores");
+    } else {
+      if (this.calibrationProgress) this.calibrationProgress.value = 0;
+      this.calibrationProgress?.setAttribute("aria-label", "Progreso de calibración");
+      this.setMessage("Detectores listos. Mantenga el rostro y los hombros visibles.");
+    }
+  }
+
   setCalibrated(): void {
     this.calibrated = true;
     this.updateSteps(5);

@@ -20,6 +20,8 @@ export interface ActivityDistractorTelemetry {
 }
 
 export interface ActivityTelemetrySink {
+  /** Navigation only. An interrupted attempt must never produce a completed result. */
+  onExploreAgain?(position: readonly number[]): void;
   onStateChange(state: string): void;
   onBlockStart(block: ActivityBlockTelemetry): void;
   onTrialStart(trial: ActivityTrialTelemetry): void;

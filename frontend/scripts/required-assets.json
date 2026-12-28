@@ -1,0 +1,29 @@
+{
+  "required": [
+    "assets/audio/ambient/aula-ambiente.mp3",
+    "assets/audio/space/ambient/station-hum.mp3",
+    "museum/posters/ciencia.png",
+    "museum/posters/observa-las-caras.png",
+    "neuroexplora-logo-v2.png",
+    "neuroexplora-symbol-v2.png",
+    "assets/models/characters/teacher.glb",
+    "assets/models/characters/student.glb",
+    "assets/models/characters/student01.glb",
+    "assets/models/characters/student04.glb",
+    "assets/models/characters/student08.glb",
+    "assets/models/characters/student09.glb",
+    "assets/models/characters/student10.glb",
+    "assets/models/space/characters/space-student-01.glb",
+    "assets/models/space/characters/space-student-02.glb",
+    "assets/models/space/characters/space-student-03.glb"
+  ],
+  "optionalProceduralAudio": [
+    "assets/audio/space/distractors/beep.mp3",
+    "assets/audio/space/distractors/door.mp3",
+    "assets/audio/space/distractors/footsteps.mp3",
+    "assets/audio/space/distractors/radio.mp3",
+    "assets/audio/space/distractors/mechanical.mp3",
+    "assets/audio/space/distractors/alarm.mp3",
+    "assets/audio/space/distractors/robot-motor.mp3"
+  ]
+}

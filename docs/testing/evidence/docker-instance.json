@@ -1,0 +1,27 @@
+{
+  "verifiedAt": "2026-12-22T05:28:32.2707831Z",
+  "url": "http://localhost:8080",
+  "apiHealth": "ok",
+  "database": "connected",
+  "specialistConfigured": false,
+  "services": [
+    {
+      "service": "backend",
+      "state": "running",
+      "health": "healthy",
+      "ports": "3001/tcp"
+    },
+    {
+      "service": "frontend",
+      "state": "running",
+      "health": "healthy",
+      "ports": "127.0.0.1:8080->80/tcp"
+    },
+    {
+      "service": "mongo",
+      "state": "running",
+      "health": "healthy",
+      "ports": "27017/tcp"
+    }
+  ]
+}

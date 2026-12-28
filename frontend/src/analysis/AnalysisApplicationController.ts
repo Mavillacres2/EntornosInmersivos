@@ -244,17 +244,10 @@ export class AnalysisApplicationController {
     }
 
     await this.syncCameraConfiguration();
-    void this.trackingManager
-      .startCameraPreview((landmarks) => {
-        this.setupView.updateLandmarks(landmarks);
-      })
-      .catch((error: unknown) => {
-        this.setupView.showError(
-          error instanceof Error
-            ? `No se pudo iniciar la deteccion: ${error.message}`
-            : "No se pudo iniciar la deteccion de las camaras."
-        );
-      });
+    await this.initializeDetectors();
+    await this.trackingManager.startCameraPreview((landmarks) => {
+      this.setupView.updateLandmarks(landmarks);
+    });
   }
 
   private async selectCamera(
@@ -282,9 +275,19 @@ export class AnalysisApplicationController {
   }
 
   private async testCameras(): Promise<void> {
+    await this.initializeDetectors();
     const report = await this.trackingManager.checkCameraPosition();
 
     this.setupView.showQualityReport(report);
+  }
+
+  private async initializeDetectors(): Promise<void> {
+    this.setupView.setDetectorsLoading(true);
+    try {
+      await this.mediaPipeManager.initialize();
+    } finally {
+      this.setupView.setDetectorsLoading(false);
+    }
   }
 
   private async calibrate(): Promise<void> {

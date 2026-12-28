@@ -47,10 +47,10 @@ export class SpecialistAuth {
         if (this.attempts.size > 1000)
             this.attempts.delete(this.attempts.keys().next().value!);
         this.attempts.set(address, next);
-        const { password } = z.object({ password: z.string().min(1).max(256) }).strict().parse(request.body);
+        const { username, password } = z.object({ username: z.string().trim().min(1).max(80), password: z.string().min(1).max(256) }).strict().parse(request.body);
         const calculated = await passwordHash(password, stored.split('$')[1]);
-        if (!timingSafeEqual(Buffer.from(calculated), Buffer.from(stored)))
-            throw new ApiError(401, 'No se pudo verificar el acceso.');
+        if (username.toLowerCase() !== (this.config.specialistUsername ?? 'especialista').toLowerCase() || !timingSafeEqual(Buffer.from(calculated), Buffer.from(stored)))
+            throw new ApiError(401, 'Usuario o contraseña incorrectos.');
         this.attempts.delete(address);
         this.tokens.delete(digest(this.token(request)));
         for (const [key, expiry] of this.tokens)

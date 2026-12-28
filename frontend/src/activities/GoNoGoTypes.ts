@@ -115,25 +115,25 @@ export const DEFAULT_GO_NO_GO_SESSION_CONFIG: GoNoGoSessionConfig = {
       blockNumber: 1,
       condition: "baseline",
       label: "Sin distractores",
-      durationMs: 60_000
+      durationMs: 45_000
     },
     {
       blockNumber: 2,
       condition: "visual",
       label: "Distractores visuales",
-      durationMs: 60_000
+      durationMs: 45_000
     },
     {
       blockNumber: 3,
       condition: "auditory",
       label: "Distractores auditivos",
-      durationMs: 60_000
+      durationMs: 45_000
     },
     {
       blockNumber: 4,
       condition: "combined",
       label: "Distractores combinados",
-      durationMs: 60_000
+      durationMs: 45_000
     }
   ]
 };

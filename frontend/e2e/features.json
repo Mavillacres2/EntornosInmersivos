@@ -1,0 +1,92 @@
+{
+  "sampleId": "00000000-0000-4000-8000-000000000001",
+  "sessionId": "00000000-0000-4000-8000-000000000001",
+  "elapsedMs": 100,
+  "capturedAt": "1970-01-01T00:00:00.100Z",
+  "scenarioId": "classroom",
+  "activityId": "go-no-go",
+  "activityState": "running-block",
+  "blockNumber": 1,
+  "condition": "none",
+  "trialNumber": 1,
+  "globalTrialNumber": 1,
+  "stimulus": {
+    "id": "go",
+    "type": "go"
+  },
+  "distractor": {
+    "active": false,
+    "id": null,
+    "type": null,
+    "startedAtElapsedMs": null,
+    "endedAtElapsedMs": null
+  },
+  "upperCamera": {
+    "head": {
+      "yaw": 0,
+      "pitch": 0,
+      "roll": 0,
+      "movementMagnitude": 2,
+      "movementVelocity": 2,
+      "movementVariability": 0,
+      "headTurnCount": 0,
+      "orientationDeviation": 2,
+      "offTaskEpisodeCount": 0,
+      "totalOffTaskTimeMs": 0,
+      "meanOffTaskDurationMs": null,
+      "maxOffTaskDurationMs": null,
+      "returnToTaskLatencyMs": null,
+      "onTaskOrientation": true,
+      "available": true,
+      "quality": "good"
+    },
+    "trunk": {
+      "leanX": 0,
+      "leanY": 0,
+      "movementMagnitude": 2,
+      "movementVelocity": 2,
+      "movementVariability": 0,
+      "postureChangeCount": 0,
+      "lateralMovement": 0,
+      "forwardBackwardMovement": 0,
+      "upperBodyStability": 1,
+      "available": true,
+      "quality": "good"
+    },
+    "available": true,
+    "quality": "good"
+  },
+  "fullBodyCamera": {
+    "upperBodyMovement": 2,
+    "leftArmMovement": 2,
+    "rightArmMovement": 2,
+    "pelvisMovement": 2,
+    "leftLegMovement": 2,
+    "rightLegMovement": 2,
+    "leftKneeMovement": 2,
+    "rightKneeMovement": 2,
+    "leftFootMovement": 2,
+    "rightFootMovement": 2,
+    "lowerBodyMovement": 2,
+    "globalMotorActivity": 2,
+    "movementVariability": 0,
+    "largeMovementEpisodeCount": 0,
+    "available": true,
+    "quality": "good"
+  },
+  "motorActivity": {
+    "magnitude": 2,
+    "velocity": 2,
+    "frequency": 0,
+    "variability": 0,
+    "episodeCount": 0,
+    "taskRelevantMovement": null,
+    "taskIrrelevantMovement": null,
+    "available": true
+  },
+  "analysisPerformance": {
+    "upperAnalysisFps": 12,
+    "fullBodyAnalysisFps": 10,
+    "renderFps": 60
+  }
+}

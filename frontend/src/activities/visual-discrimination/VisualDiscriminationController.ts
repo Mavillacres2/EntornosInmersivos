@@ -314,10 +314,12 @@ export class VisualDiscriminationController {
       this.distractorManager.scheduleForTrial(trial, this.stimulusOnsetMs);
     }
 
-    this.responseTimeoutId = window.setTimeout(() => {
-      this.responseTimeoutId = null;
-      this.finishActiveTrial("timeout", null);
-    }, this.config.responseWindowMs);
+    if (this.config.responseWindowMs !== null) {
+      this.responseTimeoutId = window.setTimeout(() => {
+        this.responseTimeoutId = null;
+        this.finishActiveTrial("timeout", null);
+      }, this.config.responseWindowMs);
+    }
   }
 
   private finishActiveTrial(

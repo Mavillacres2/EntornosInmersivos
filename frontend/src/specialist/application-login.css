@@ -1,0 +1,219 @@
+.applicationLogin {
+  position: fixed;
+  inset: 0;
+  z-index: 200;
+  overflow: auto;
+  display: grid;
+  place-items: center;
+  box-sizing: border-box;
+  padding: 32px;
+  background:
+    radial-gradient(ellipse at top left, #e2f1ef, transparent 60%), #f4f5f0;
+  font:
+    16px/1.5 Arial,
+    Helvetica,
+    sans-serif;
+  color: #193c43;
+}
+.applicationLogin * {
+  box-sizing: border-box;
+}
+.applicationLoginCard {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  width: min(1020px, 100%);
+  background: #fff;
+  border: 1px solid #dce8e5;
+  border-radius: 28px;
+  overflow: hidden;
+  box-shadow: 0 18px 65px #214c4312;
+}
+.applicationLoginForm {
+  padding: 42px 48px;
+}
+.applicationLoginLogo {
+  width: 190px;
+  height: 68px;
+  object-fit: contain;
+  object-position: left;
+  margin-bottom: 28px;
+}
+.applicationLoginEyebrow {
+  font-size: 11px;
+  letter-spacing: 1.8px;
+  font-weight: 700;
+  color: #44847e;
+  margin: 0 0 10px;
+}
+.applicationLogin h1 {
+  font-size: 32px;
+  line-height: 1.2;
+  letter-spacing: -0.7px;
+  margin: 0 0 12px;
+  color: #153d43;
+}
+.applicationLoginIntro {
+  font-size: 15px;
+  color: #61777b;
+  margin: 0 0 28px;
+}
+.applicationLogin form > label {
+  display: block;
+  font-size: 14px;
+  font-weight: 600;
+  margin: 18px 0 7px;
+}
+.applicationLogin input {
+  width: 100%;
+  min-height: 48px;
+  border: 1px solid #cededc;
+  background: #fbfdfc;
+  border-radius: 11px;
+  padding: 12px 14px;
+  font: 16px Arial;
+  color: #193c43;
+}
+.applicationLoginPassword {
+  position: relative;
+}
+.applicationLoginPassword input {
+  padding-right: 82px;
+}
+.applicationLoginReveal {
+  position: absolute;
+  right: 6px;
+  top: 6px;
+  min-height: 36px;
+  padding: 4px 9px;
+  border: 0;
+  border-radius: 7px;
+  background: transparent;
+  font: 600 12px Arial;
+  color: #26736d;
+  cursor: pointer;
+}
+.applicationLoginStatus {
+  min-height: 22px;
+  margin: 14px 0 10px;
+  font-size: 13px;
+  color: #aa3939;
+}
+.applicationLoginSubmit {
+  width: 100%;
+  min-height: 49px;
+  border: 0;
+  border-radius: 11px;
+  background: #176f70;
+  color: #fff;
+  font: 600 16px Arial;
+  cursor: pointer;
+}
+.applicationLoginSubmit:hover {
+  background: #11595b;
+}
+.applicationLoginSubmit:disabled {
+  opacity: 0.65;
+  cursor: wait;
+}
+.applicationLoginFooter {
+  font-size: 12px;
+  color: #768986;
+  text-align: center;
+  margin: 28px 0 0;
+}
+.applicationLoginAside {
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  align-items: center;
+  text-align: center;
+  padding: 44px;
+  background: linear-gradient(145deg, #e7f3ef, #eff5e8);
+  border-left: 1px solid #deebe2;
+}
+.applicationLoginPill {
+  font-size: 10px;
+  letter-spacing: 2px;
+  border: 1px solid #b9d5cb;
+  border-radius: 20px;
+  padding: 7px 13px;
+  color: #376b60;
+  font-weight: 700;
+}
+.applicationLoginAside img {
+  width: 100%;
+  max-width: 330px;
+  aspect-ratio: 1.2;
+  object-fit: contain;
+  margin: 20px 0;
+}
+.applicationLoginAside h2 {
+  font-size: 26px;
+  letter-spacing: -0.5px;
+  line-height: 1.25;
+  margin: 0 0 12px;
+}
+.applicationLoginAside p {
+  font-size: 14px;
+  color: #58766d;
+  max-width: 310px;
+  margin: 0;
+}
+.applicationLoginWorlds {
+  display: flex;
+  gap: 8px;
+  flex-wrap: wrap;
+  justify-content: center;
+  margin-top: 24px;
+}
+.applicationLoginWorlds span {
+  border: 1px solid #c6dcd1;
+  border-radius: 20px;
+  padding: 6px 10px;
+  font-size: 11px;
+  color: #446d60;
+  background: #ffffff70;
+}
+.applicationLogout {
+  margin: 12px 16px;
+  padding: 12px;
+  min-height: 44px;
+  border: 1px solid #d3e1df;
+  border-radius: 10px;
+  background: #fff;
+  color: #346567;
+  font: 600 13px Arial;
+  cursor: pointer;
+}
+@media (max-width: 760px) {
+  .applicationLogin {
+    padding: 20px;
+  }
+  .applicationLoginCard {
+    grid-template-columns: 1fr;
+    max-width: 460px;
+  }
+  .applicationLoginForm {
+    padding: 32px;
+  }
+  .applicationLoginAside {
+    display: none;
+  }
+  .applicationLoginLogo {
+    margin-bottom: 24px;
+  }
+  .applicationLogin h1 {
+    font-size: 29px;
+  }
+}
+@media (max-width: 380px) {
+  .applicationLogin {
+    padding: 12px;
+  }
+  .applicationLoginForm {
+    padding: 24px;
+  }
+  .applicationLogin h1 {
+    font-size: 26px;
+  }
+}

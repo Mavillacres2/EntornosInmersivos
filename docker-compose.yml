@@ -1,0 +1,57 @@
+name: entornos-inmersivos
+services:
+  frontend:
+    image: ${FRONTEND_IMAGE:-entornos-frontend:local}
+    build:
+      context: .
+      dockerfile: frontend/Dockerfile
+      args:
+        BUILD_COMMIT: ${BUILD_COMMIT:-unknown}
+    ports:
+      - "127.0.0.1:${FRONTEND_PORT:-8080}:80"
+    depends_on:
+      backend:
+        condition: service_healthy
+    restart: unless-stopped
+    networks: [application]
+  backend:
+    image: ${BACKEND_IMAGE:-entornos-backend:local}
+    build:
+      context: .
+      dockerfile: backend/Dockerfile
+    environment:
+      NODE_ENV: production
+      PORT: 3001
+      MONGODB_URI: mongodb://mongo:27017
+      MONGODB_DB_NAME: ${MONGODB_DB_NAME:-entornos_local}
+      CORS_ORIGIN: http://localhost:${FRONTEND_PORT:-8080},http://127.0.0.1:${FRONTEND_PORT:-8080}
+      SPECIALIST_USERNAME: ${SPECIALIST_USERNAME:-especialista}
+      SPECIALIST_PASSWORD_HASH: ${SPECIALIST_PASSWORD_HASH:-}
+    depends_on:
+      mongo:
+        condition: service_healthy
+    restart: unless-stopped
+    networks: [application, persistence]
+  mongo:
+    image: mongo:7.0.16
+    volumes: [mongo-data:/data/db]
+    healthcheck:
+      test:
+        [
+          CMD,
+          mongosh,
+          --quiet,
+          --eval,
+          "quit(db.adminCommand('ping').ok ? 0 : 1)",
+        ]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+    restart: unless-stopped
+    networks: [persistence]
+networks:
+  application: {}
+  persistence:
+    internal: true
+volumes:
+  mongo-data: {}

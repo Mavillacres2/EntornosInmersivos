@@ -314,6 +314,12 @@ export class GoNoGoActivity {
       return;
     }
 
+    // Do not start a trial whose full response window would exceed the block.
+    // The block timer closes the remaining interval without truncating a stimulus.
+    if (performance.now() - this.currentBlockStartedAt + this.config.stimulusDurationMs > this.currentBlock.durationMs) {
+      return;
+    }
+
     const stimulusType = generateStimulusType(this.config.goProbability);
     const stimulusColor = getStimulusColor(stimulusType);
     const stimulusStartedAt = performance.now();
@@ -839,7 +845,9 @@ export class GoNoGoActivity {
     );
 
     material.diffuseTexture = texture;
-    material.emissiveColor = new Color3(0.88, 0.96, 0.9);
+    material.emissiveTexture = texture;
+    material.disableLighting = true;
+    material.emissiveColor = Color3.White();
     material.specularColor = new Color3(0, 0, 0);
     material.backFaceCulling = false;
 
@@ -903,7 +911,9 @@ export class GoNoGoActivity {
     texture.hasAlpha = true;
     material.diffuseTexture = texture;
     material.useAlphaFromDiffuseTexture = true;
-    material.emissiveColor = new Color3(0.95, 0.92, 0.74);
+    material.emissiveTexture = texture;
+    material.disableLighting = true;
+    material.emissiveColor = Color3.White();
     material.specularColor = new Color3(0, 0, 0);
     material.backFaceCulling = false;
 

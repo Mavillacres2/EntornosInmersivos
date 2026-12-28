@@ -19,6 +19,7 @@ export interface JourneyAnalysis {
     }>;
 }
 export interface JourneyScenario {
+    restoreExplorationPosition?(position: readonly number[]): void;
     create(): Scene;
     dispose(): void;
 }
@@ -69,7 +70,7 @@ export class EvaluationJourney {
         this.menu = createScenarioSelector(id => this.startActivity(id), () => void this.maybeFinish(), { progress: this.flow.progress, message: this.message, onHelp: () => this.showHost('welcome'), busy: !!this.closing });
         document.body.append(this.menu);
     }
-    startActivity(id: ScenarioId): void {
+    startActivity(id: ScenarioId, explorationPosition?: readonly number[]): void {
         if (this.disposed)
             return;
         const attemptId = this.flow.start(id);
@@ -84,6 +85,15 @@ export class EvaluationJourney {
         let produced = false;
         const current = () => !this.disposed && this.flow.matches(id, attemptId) && !produced;
         const telemetry: ActivityTelemetrySink = {
+            onExploreAgain: position => {
+                if (!current()) return;
+                // Stop the current attempt before rebuilding exploration; late callbacks cannot save it.
+                this.analysis.interruptActivity('checkpoint-exit');
+                if (!this.flow.interrupt()) return;
+                this.cleanupScenario();
+                this.flow.menu();
+                this.startActivity(id, position);
+            },
             onStateChange: state => { if (current()) {
                 base.onStateChange(state);
                 this.flow.phase(id, attemptId, state);
@@ -128,6 +138,7 @@ export class EvaluationJourney {
         try {
             this.scenario = this.createScenario(id, telemetry, () => this.requestExit());
             this.setScene(this.scenario.create());
+            if (explorationPosition) this.scenario.restoreExplorationPosition?.(explorationPosition);
             this.flow.phase(id, attemptId, 'exploring');
             this.canvas.focus();
         }
