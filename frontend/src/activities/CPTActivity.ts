@@ -651,7 +651,9 @@ export class CPTActivity {
     );
 
     material.diffuseTexture = texture;
-    material.emissiveColor = new Color3(0.75, 0.95, 0.96);
+    material.emissiveTexture = texture;
+    material.disableLighting = true;
+    material.emissiveColor = Color3.White();
     material.specularColor = new Color3(0, 0, 0);
     material.backFaceCulling = false;
     this.cptScreenMesh.material = material;

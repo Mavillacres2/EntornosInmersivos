@@ -27,6 +27,26 @@ for (const scenario of ["classroom", "space-station", "interactive-museum"])
         .poll(async () => (await snapshot()).ready, { timeout: 60000 })
         .toBe(true);
       expect((await snapshot()).active).toBe(true);
+      if (scenario !== "interactive-museum") {
+        const presentation = () => page.evaluate(() => (window as any).sceneTest.presentation());
+        const assertReadablePanel = async () => {
+          const panel = await presentation();
+          expect(panel.right - panel.left).toBeGreaterThan(0.75);
+          expect(panel.left).toBeGreaterThan(0);
+          expect(panel.right).toBeLessThan(1);
+          expect(panel.top).toBeGreaterThan(0);
+          expect(panel.bottom).toBeLessThan(1);
+          expect(panel.unlit).toBe(true);
+          expect(panel.texture.width).toBeGreaterThanOrEqual(2048);
+        };
+        await assertReadablePanel();
+        await page.setViewportSize({ width: 1024, height: 768 });
+        await page.waitForFunction(() => document.querySelector("canvas")!.width === 1024);
+        await assertReadablePanel();
+        await page.setViewportSize({ width: 1280, height: 720 });
+        await page.waitForFunction(() => document.querySelector("canvas")!.width === 1280);
+        await assertReadablePanel();
+      }
       await page.keyboard.press("Escape");
       await expect.poll(async () => (await snapshot()).active).toBe(false);
       await page.evaluate(() => (window as any).sceneTest.move(false));

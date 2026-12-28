@@ -1,7 +1,74 @@
-import { describe, expect, it, vi } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
+import { FilesetResolver } from "@mediapipe/tasks-vision";
 
-import type { AnalysisConfig } from "../config/AnalysisConfig";
+import { ANALYSIS_CONFIG, type AnalysisConfig } from "../config/AnalysisConfig";
 import { MediaPipeRuntime as MediaPipeManager } from "../mediapipe/MediaPipeRuntime";
+
+afterEach(() => vi.restoreAllMocks());
+
+function initializationTest() {
+  const fileset = { wasmLoaderPath: "test.js", wasmBinaryPath: "test.wasm" };
+  vi.spyOn(FilesetResolver, "forVisionTasks").mockResolvedValue(fileset);
+  const manager = new MediaPipeManager(TEST_CONFIG);
+  const internals = manager as unknown as Record<string, {
+    initialize: (fileset: unknown, url: string) => Promise<void>;
+    close: () => void;
+  }>;
+  const services = ["faceService", "upperPoseService", "handService", "fullBodyPoseService"]
+    .map(name => internals[name]!);
+  const initialize = services.map(service => vi.spyOn(service, "initialize").mockResolvedValue());
+  const close = services.map(service => vi.spyOn(service, "close"));
+  return { manager, fileset, initialize, close };
+}
+
+describe("sequential detector initialization", () => {
+  it("espera cada detector antes del siguiente, comparte la carga y conserva las URLs", async () => {
+    const test = initializationTest();
+    const release: Array<() => void> = [];
+    test.initialize.forEach((initialize, index) => {
+      initialize.mockImplementation(() => new Promise<void>(resolve => { release[index] = resolve; }));
+    });
+    const first = test.manager.initialize();
+    const second = test.manager.initialize();
+    const urls = [TEST_CONFIG.mediaPipe.faceModelUrl, TEST_CONFIG.mediaPipe.upperPoseModelUrl,
+      ANALYSIS_CONFIG.mediaPipe.handModelUrl,
+      TEST_CONFIG.mediaPipe.fullBodyPoseModelUrl];
+    for (let index = 0; index < test.initialize.length; index++) {
+      await vi.waitFor(() => expect(test.initialize[index]).toHaveBeenCalledExactlyOnceWith(test.fileset, urls[index]));
+      test.initialize.slice(index + 1).forEach(initialize => expect(initialize).not.toHaveBeenCalled());
+      release[index]!();
+    }
+    await Promise.all([first, second]);
+    await test.manager.initialize();
+    test.initialize.forEach(initialize => expect(initialize).toHaveBeenCalledOnce());
+    test.manager.dispose();
+  });
+
+  it("libera los detectores si falla la carga y permite volver a intentarlo", async () => {
+    const test = initializationTest();
+    test.initialize[1]!.mockRejectedValueOnce(new Error("Model unavailable"));
+    await expect(test.manager.initialize()).rejects.toThrow("Model unavailable");
+    expect(test.initialize[2]).not.toHaveBeenCalled();
+    expect(test.initialize[3]).not.toHaveBeenCalled();
+    test.close.forEach(close => expect(close).toHaveBeenCalledOnce());
+    await test.manager.initialize();
+    expect(test.initialize[3]).toHaveBeenCalledOnce();
+    test.manager.dispose();
+  });
+
+  it("no inicia los siguientes detectores si se cancela durante la carga", async () => {
+    const test = initializationTest();
+    let release!: () => void;
+    test.initialize[0]!.mockImplementation(() => new Promise<void>(resolve => { release = resolve; }));
+    const operation = test.manager.initialize();
+    const rejected = expect(operation).rejects.toThrow("cancelada");
+    await vi.waitFor(() => expect(test.initialize[0]).toHaveBeenCalledOnce());
+    test.manager.dispose();
+    release();
+    await rejected;
+    test.initialize.slice(1).forEach(initialize => expect(initialize).not.toHaveBeenCalled());
+  });
+});
 
 describe("MediaPipeManager performance scheduling", () => {
   it("alterna Face y Pose en CAM1 y conserva landmarks sin repetir eventos", () => {

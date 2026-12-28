@@ -59,7 +59,8 @@ export interface FaceSet {
 export interface VisualDiscriminationConfig {
   practiceTrials: number;
   trialsPerBlock: number;
-  responseWindowMs: number;
+  /** null keeps the trial open until a response or activity cancellation. */
+  responseWindowMs: number | null;
   itiMinMs: number;
   itiMaxMs: number;
   blockTypes: BlockType[];

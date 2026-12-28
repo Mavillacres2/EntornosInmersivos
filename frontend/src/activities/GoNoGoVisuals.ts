@@ -204,12 +204,12 @@ export function drawGoNoGoBoard(context: CanvasRenderingContext2D, width: number
   ctx.fillText(copy.title, 1280, 168);
 
   if (state === "instructions") {
-    ctx.font = "400 47px Arial";
+    ctx.font = "400 60px Arial";
     ctx.fillStyle = "#d0e3dc";
     ctx.fillText("Mira el color y elige tu acción. Primero vamos a practicar.", 1280, 274);
     ruleCard(ctx, narrow ? 400 : 236, 362, narrow ? 810 : 986, 246, true, true);
     ruleCard(ctx, 1338, 362, narrow ? 810 : 986, 246, false, true);
-    ctx.font = "400 39px Arial";
+    ctx.font = "400 50px Arial";
     ctx.fillStyle = "#d0e3dc";
     ctx.fillText("Al pulsar, la cápsula recogerá la esfera con un destello.", 1280, 716);
   } else if (copy.countdown) {
@@ -219,7 +219,7 @@ export function drawGoNoGoBoard(context: CanvasRenderingContext2D, width: number
     ctx.font = "800 254px Arial";
     ctx.fillText(copy.countdown, 1280, 680);
   } else if (state === "practice" || state === "running-block") {
-    ctx.font = "400 48px Arial";
+    ctx.font = "500 62px Arial";
     ctx.fillStyle = "#d0e3dc";
     copy.lines.flatMap(line => wrapBoardText(ctx, line, 2160)).slice(0, 3)
       .forEach((line, index) => ctx.fillText(line, 1280, 282 + index * 67));
@@ -231,7 +231,7 @@ export function drawGoNoGoBoard(context: CanvasRenderingContext2D, width: number
     ruleCard(ctx, narrow ? 400 : 238, 856, narrow ? 810 : 986, 112, true, false);
     ruleCard(ctx, 1336, 856, narrow ? 810 : 986, 112, false, false);
     ctx.fillStyle = "#c2d8d0";
-    ctx.font = "700 25px Arial";
+    ctx.font = "700 32px Arial";
     ctx.fillText("CÁPSULA DE LUZ", 1780, 814);
   } else {
     ctx.font = "400 58px Arial";
@@ -261,9 +261,9 @@ function ruleCard(ctx: CanvasRenderingContext2D, x: number, y: number, width: nu
   ctx.fill();
   ctx.textAlign = "left";
   ctx.fillStyle = "#effbf3";
-  ctx.font = `700 ${large ? 57 : 50}px Arial`;
+  ctx.font = `700 ${large ? 68 : 54}px Arial`;
   ctx.fillText(go ? "VERDE" : "ROJO", x + (large ? 213 : 119), centerY - (large ? 40 : 0));
-  ctx.font = `${large ? 400 : 700} ${large ? 47 : 44}px Arial`;
+  ctx.font = `700 ${large ? 58 : 52}px Arial`;
   ctx.fillStyle = "#d6e9df";
   ctx.fillText(go ? "Presiona ESPACIO" : "Espera sin pulsar", x + (large ? 213 : 350), centerY + (large ? 43 : 0));
   ctx.textAlign = "center";

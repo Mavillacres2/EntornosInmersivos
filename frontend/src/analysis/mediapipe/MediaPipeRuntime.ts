@@ -78,7 +78,7 @@ export class MediaPipeRuntime {
     }
 
     const generation = this.generation;
-    this.initializationPromise = this.initializeModels();
+    this.initializationPromise = this.initializeModels(generation);
 
     try {
       await this.initializationPromise;
@@ -251,22 +251,22 @@ export class MediaPipeRuntime {
     this.upperVideoSource = video.srcObject;
   }
 
-  private async initializeModels(): Promise<void> {
+  private async initializeModels(generation: number): Promise<void> {
     const fileset = await FilesetResolver.forVisionTasks(
       this.config.mediaPipe.wasmBaseUrl
     );
 
-    const results = await Promise.allSettled([
-      this.faceService.initialize(fileset, this.config.mediaPipe.faceModelUrl),
-      this.upperPoseService.initialize(fileset, this.config.mediaPipe.upperPoseModelUrl),
-      this.handService.initialize(fileset, this.config.mediaPipe.handModelUrl ?? ANALYSIS_CONFIG.mediaPipe.handModelUrl!),
-      this.fullBodyPoseService.initialize(
-        fileset,
-        this.config.mediaPipe.fullBodyPoseModelUrl
-      )
-    ]);
-    const failure = results.find(result => result.status === "rejected");
-    if (failure?.status === "rejected") throw failure.reason;
+    // Initialize one WASM/GPU task at a time; inference and model options stay unchanged.
+    const detectors = [
+      [this.faceService, this.config.mediaPipe.faceModelUrl],
+      [this.upperPoseService, this.config.mediaPipe.upperPoseModelUrl],
+      [this.handService, this.config.mediaPipe.handModelUrl ?? ANALYSIS_CONFIG.mediaPipe.handModelUrl!],
+      [this.fullBodyPoseService, this.config.mediaPipe.fullBodyPoseModelUrl]
+    ] as const;
+    for (const [detector, modelUrl] of detectors) {
+      if (generation !== this.generation) throw new Error("Inicialización de visión cancelada.");
+      await detector.initialize(fileset, modelUrl);
+    }
   }
 }
 
