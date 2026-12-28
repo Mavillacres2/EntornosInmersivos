@@ -125,7 +125,7 @@ export class SpaceStationScene {
       evaluationTarget: stationLayout.evaluationLookAt,
       collisionMeshes: stationLayout.collisionMeshes,
       bounds: stationLayout.cameraBounds,
-      evaluationFov: 0.62,
+      evaluationFov: 0.4,
       evaluationYawLimit: Math.PI / 12,
       evaluationPitchLimit: 0.24
     });

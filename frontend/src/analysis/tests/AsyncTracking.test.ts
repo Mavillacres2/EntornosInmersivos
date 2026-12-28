@@ -18,9 +18,42 @@ function setup(){
   const frame:UpperBodyAnalysisFrame={timestampMs:1000,headOrientation:null,faceLandmarks:null,faceDetected:false,faceUpdated:false,poseLandmarks:null,poseUpdated:false,quality:"unavailable"};
   return {callbacks,adapter,resolve,media,sink,manager,fire,frame};
 }
-afterEach(()=>vi.unstubAllGlobals());
+afterEach(()=>{vi.useRealTimers();vi.unstubAllGlobals();});
 
 describe("asynchronous analysis lifecycle",()=>{
+  it("comprueba y calibra solo CAM1 sin solicitar inferencias ni datos de CAM2", async () => {
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout", "performance"] });
+    vi.stubGlobal("window", {
+      requestAnimationFrame: (callback: FrameRequestCallback) => setTimeout(() => callback(performance.now()), 16),
+      cancelAnimationFrame: (id: number) => clearTimeout(id)
+    });
+    vi.stubGlobal("HTMLMediaElement", { HAVE_CURRENT_DATA: 2 });
+    const upper = { readyState: 2, videoWidth: 640, videoHeight: 480, paused: false,
+      srcObject: { active: true, getVideoTracks: () => [{ readyState: "live" }] } };
+    const full = { readyState: 0, videoWidth: 0, videoHeight: 0, srcObject: null };
+    const frame: UpperBodyAnalysisFrame = { timestampMs: 0, headOrientation: { yaw: 10, pitch: 2, roll: -1 },
+      faceLandmarks: [], faceDetected: true, faceUpdated: true,
+      poseLandmarks: Array.from({ length: 33 }, () => ({ x: 0.5, y: 0.5, z: 0, visibility: 1 })),
+      poseUpdated: true, quality: "good", poseQuality: "good" };
+    const media = { initialize: vi.fn(async () => {}), analyzeUpperBody: vi.fn(async () => frame),
+      analyzeFullBody: vi.fn(), resetUpperBodyAnalysis: vi.fn(), resetBodyAnalysis: vi.fn() };
+    const sink = { recordFeatures: vi.fn(), recordBehaviorEvent: vi.fn() };
+    const manager = new BehaviorTrackingManager(ANALYSIS_CONFIG,
+      { getVideoElement: (role: string) => role === "upper-body" ? upper : full } as never,
+      media as never, sink as never, new ActivityContextAdapter());
+    const check = manager.checkCameraPosition();
+    await vi.advanceTimersByTimeAsync(1200);
+    expect(await check).toMatchObject({ upperBody: { adequate: true, quality: "good" },
+      fullBody: { adequate: false, quality: "unavailable" } });
+    expect(media.analyzeUpperBody).toHaveBeenCalledTimes(8);
+    const calibration = manager.calibrateHead();
+    await vi.advanceTimersByTimeAsync(3100);
+    expect(await calibration).toMatchObject({ baselineYaw: 10, baselinePitch: 2, baselineRoll: -1 });
+    expect((await calibration).sampleCount).toBeGreaterThanOrEqual(5);
+    expect(media.analyzeFullBody).not.toHaveBeenCalled();
+    expect(sink.recordFeatures).not.toHaveBeenCalled();
+  });
+
   it("no acumula fotogramas y conserva el contexto capturado aunque cambie el escenario antes de responder",async()=>{
     const test=setup();test.manager.start();test.fire();
     expect(test.media.analyzeUpperBodyStaggered).toHaveBeenCalledOnce();expect(test.callbacks.size).toBe(0);

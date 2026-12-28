@@ -124,7 +124,7 @@ export const DEFAULT_CPT_SESSION_CONFIG: CPTSessionConfig = {
   practiceTrials: 8,
   countdownSeconds: 3,
   restDurationMs: 12_000,
-  stimulusDurationMs: 700,
+  stimulusDurationMs: 1000,
   interStimulusIntervalMs: 800,
   blocks: [
     {

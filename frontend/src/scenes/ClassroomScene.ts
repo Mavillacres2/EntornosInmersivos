@@ -130,6 +130,7 @@ export class ClassroomScene {
       explorationTarget: classroomLayout.explorationLookAt,
       evaluationPosition: classroomLayout.studentEyePosition,
       evaluationTarget: classroomLayout.studentLookAt,
+      evaluationFov: 0.36,
       collisionMeshes: classroomLayout.collisionMeshes,
       bounds: classroomLayout.cameraBounds
     });

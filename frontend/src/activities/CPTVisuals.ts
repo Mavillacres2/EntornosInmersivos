@@ -78,7 +78,7 @@ export class CPTVisuals {
         this.instructionTile(ctx,1090,340,"A · B · C","Con otras letras, espera");
         this.key(ctx,"ESPACIO para practicar",1024,860,850);
       } else {
-        ctx.fillStyle = "#d8eff5";ctx.font = "500 55px Arial";
+        ctx.fillStyle = "#e6f6fc";ctx.font = "500 64px Arial";
         lines.flatMap(line=>wrapActivityText(ctx,line,1690)).slice(0,6)
           .forEach((line,index)=>ctx.fillText(line,1024,340+index*80));
       }
@@ -126,10 +126,10 @@ export class CPTVisuals {
   private instructionTile(ctx: CanvasRenderingContext2D,x: number,y: number,letter: string,rule: string): void {
     roundedCard(ctx,x,y,675,340,34,"#193b58","#6ca1b4");
     ctx.fillStyle="#f0fbff";ctx.font=letter.length===1?"900 180px Arial":"800 86px Arial";ctx.fillText(letter,x+337,y+118);
-    ctx.fillStyle="#bce8e6";ctx.font="700 41px Arial";ctx.fillText(rule,x+337,y+265);
+    ctx.fillStyle="#d8f7f3";ctx.font="700 48px Arial";ctx.fillText(rule,x+337,y+265);
   }
   private key(ctx: CanvasRenderingContext2D,text: string,x: number,y: number,width: number): void {
     roundedCard(ctx,x-width/2,y-48,width,96,24,"#1b3b54","#648d9f");
-    ctx.fillStyle="#d9eff3";ctx.font="700 36px Arial";ctx.fillText(text,x,y);
+    ctx.fillStyle="#e6f6fc";ctx.font="700 44px Arial";ctx.fillText(text,x,y);
   }
 }

@@ -1,8 +1,112 @@
-import { test, expect } from "@playwright/test";
+import { test, expect, type Page } from "@playwright/test";
 const api = "http://127.0.0.1:3101/api";
+
+async function singleCameraSetup(page: Page): Promise<void> {
+  // Camera pixels and Worker replies are synthetic; no participant data is saved.
+  await page.route("**/api/**", route => route.fulfill({ json: {} }));
+  await page.evaluate(async () => {
+    const state = window as any;
+    state.cameraOnlyInitializations = [];
+    state.cameraOnlyModes = [];
+    const canvas = document.createElement("canvas");
+    canvas.width = 640; canvas.height = 480;
+    canvas.getContext("2d")!.fillRect(0, 0, 640, 480);
+    state.cameraOnlyCanvas = canvas;
+    state.cameraOnlyDrawTimer = setInterval(() => canvas.getContext("2d")!.fillRect(0, 0, 640, 480), 40);
+    const devices = new EventTarget() as any;
+    devices.getUserMedia = async () => canvas.captureStream(24);
+    devices.enumerateDevices = async () => [{ kind: "videoinput", deviceId: "only-cam1", groupId: "g1", label: "CAM1 sintética" }];
+    Object.defineProperty(navigator, "mediaDevices", { configurable: true, value: devices });
+    state.Worker = class {
+      onmessage: ((event: any) => void) | null = null;
+      postMessage(request: any) {
+        if (request.type === "initialize") {
+          state.cameraOnlyInitializations.push((error?: string) => this.onmessage?.({ data: error
+            ? { id: request.id, type: "error", message: error }
+            : { id: request.id, type: "ready" } }));
+          return;
+        }
+        let response: any = { id: request.id, type: "ready" };
+        if (request.type === "analyze") {
+          state.cameraOnlyModes.push(request.mode);
+          response = { id: request.id, type: "frame", diagnostics: {}, frame: {
+            timestampMs: request.timestampMs, headOrientation: { yaw: 0, pitch: 0, roll: 0 },
+            faceLandmarks: [], faceDetected: true, faceUpdated: true,
+            poseLandmarks: Array.from({ length: 33 }, () => ({ x: 0.5, y: 0.5, z: 0, visibility: 1 })),
+            poseUpdated: true, poseQuality: "good", quality: "good"
+          } };
+        }
+        queueMicrotask(() => this.onmessage?.({ data: response }));
+      }
+      terminate() {}
+    };
+    const moduleUrl = "/src/analysis/AnalysisApplicationController.ts";
+    const { AnalysisApplicationController } = await import(moduleUrl);
+    state.cameraOnlyController = new AnalysisApplicationController({ getFps: () => 60 });
+    state.cameraOnlyController.initialize(() => { state.cameraOnlyContinued = true; });
+  });
+  await page.locator("#participantCode").fill("SYNTHETIC_CAM1_E2E");
+  await page.locator("#createAnalysisSession").click();
+  await expect(page.locator("#requestCameraPermission")).toBeEnabled();
+  await page.locator("#requestCameraPermission").click();
+  await expect(page.locator("#analysisSetupMessage")).toContainText("Cargando detectores uno a uno");
+  await expect.poll(() => page.evaluate(() => (window as any).cameraOnlyInitializations.length)).toBe(1);
+}
 test.beforeEach(async ({ page }) => {
   await page.goto("/e2e/harness.html");
   await expect(page.locator("#output")).toHaveText("ready");
+});
+
+test("CAM1 sola: muestra carga, comprueba encuadre, calibra y permite continuar", async ({ page }) => {
+  await singleCameraSetup(page);
+  await expect(page.locator("#testAnalysisCameras")).toBeDisabled();
+  await expect(page.locator("#calibrateAnalysis")).toBeDisabled();
+  await expect(page.locator("#continueToScenarios")).toBeDisabled();
+  await expect(page.locator("#calibrationProgress")).not.toHaveAttribute("value");
+  await expect(page.locator("#calibrationProgress")).toHaveAccessibleName("Cargando detectores");
+  await page.evaluate(() => (window as any).cameraOnlyInitializations[0]());
+  await expect(page.locator("#testAnalysisCameras")).toBeEnabled();
+  await expect(page.locator("#analysisSetupMessage")).not.toContainText("Cargando detectores");
+  await page.locator("#testAnalysisCameras").click();
+  await expect(page.locator("#analysisSetupMessage")).toContainText("Encuadre comprobado");
+  await expect(page.locator("#fullCameraStatus")).toContainText("No utilizada");
+  await expect(page.locator("#calibrateAnalysis")).toBeEnabled();
+  await page.locator("#calibrateAnalysis").click();
+  await expect(page.locator("#continueToScenarios")).toBeEnabled({ timeout: 10000 });
+  await expect(page.locator("#calibrationProgress")).toHaveAttribute("value", "100");
+  await expect(page.locator("#calibrationProgress")).toHaveAccessibleName("Progreso de calibración");
+  await page.locator("#continueToScenarios").click();
+  expect(await page.evaluate(() => (window as any).cameraOnlyContinued)).toBe(true);
+  const probe = await page.evaluate(() => {
+    const state = window as any;
+    const result = { modes: state.cameraOnlyModes,
+      cameras: state.cameraOnlyController.getPerformanceProbeSnapshot().cameras };
+    state.cameraOnlyController.dispose();
+    clearInterval(state.cameraOnlyDrawTimer);
+    return result;
+  });
+  expect(probe.modes).toContain("upper");
+  expect(probe.modes).not.toContain("body");
+  expect(probe.cameras["full-body"].active).toBe(false);
+});
+
+test("CAM1 sola: una carga fallida muestra el error y permite reintentar", async ({ page }) => {
+  await singleCameraSetup(page);
+  await page.evaluate(() => (window as any).cameraOnlyInitializations[0]("Fallo de carga simulado"));
+  await expect(page.locator("#analysisSetupMessage")).toContainText("Fallo de carga simulado");
+  await expect(page.locator("#calibrationProgress")).toHaveAttribute("value", "0");
+  await expect(page.locator("#testAnalysisCameras")).toBeEnabled();
+  await page.locator("#testAnalysisCameras").click();
+  await expect(page.locator("#analysisSetupMessage")).toContainText("Cargando detectores uno a uno");
+  await expect.poll(() => page.evaluate(() => (window as any).cameraOnlyInitializations.length)).toBe(2);
+  await expect(page.locator("#testAnalysisCameras")).toBeDisabled();
+  await page.evaluate(() => (window as any).cameraOnlyInitializations[1]());
+  await expect(page.locator("#analysisSetupMessage")).toContainText("Encuadre comprobado");
+  await expect(page.locator("#calibrateAnalysis")).toBeEnabled();
+  await page.evaluate(() => {
+    (window as any).cameraOnlyController.dispose();
+    clearInterval((window as any).cameraOnlyDrawTimer);
+  });
 });
 test("PF-01/11: sesión real y recuperación tras fallo temporal de red", async ({
   page,

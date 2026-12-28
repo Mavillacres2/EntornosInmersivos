@@ -1,4 +1,4 @@
-import { Engine } from "@babylonjs/core";
+import { Engine, Matrix, Vector3 } from "@babylonjs/core";
 import { EvaluationJourney } from "../src/flow/EvaluationJourney";
 import { ClassroomScene } from "../src/scenes/ClassroomScene";
 import { SpaceStationScene } from "../src/scenes/SpaceStationScene";
@@ -8,8 +8,10 @@ import "../src/style.css";
 if (!import.meta.env.DEV) throw Error("Test only");
 const canvas = document.querySelector<HTMLCanvasElement>("canvas")!;
 const engine = new Engine(canvas, true);
+window.addEventListener("resize", () => engine.resize());
 let scene: any = null,
   scenario: any = null;
+let generation = 0;
 const events: any[] = [];
 const analysis: any = {
   getSessionId: () => crypto.randomUUID(),
@@ -36,6 +38,7 @@ const journey = new EvaluationJourney(
   canvas,
   analysis,
   (id, sink, onExit) => {
+    generation++;
     scenario =
       id === "classroom"
         ? new ClassroomScene(engine, canvas, onExit, sink)
@@ -54,7 +57,30 @@ journey.start();
 engine.runRenderLoop(() => scene?.render());
 Object.assign(window, {
   sceneTest: {
+    presentation: () => {
+      const panel = scene?.getMeshByName(id === "classroom" ? "activityBoardPanel" : "cptScreenDisplay");
+      if (!panel) return null;
+      panel.computeWorldMatrix(true);
+      const width = engine.getRenderWidth(), height = engine.getRenderHeight();
+      const viewport = scene.activeCamera.viewport.toGlobal(width, height);
+      const points = panel.getBoundingInfo().boundingBox.vectorsWorld.map((point: Vector3) =>
+        Vector3.Project(point, Matrix.Identity(), scene.getTransformMatrix(), viewport));
+      return { left: Math.min(...points.map((p: Vector3) => p.x)) / width,
+        right: Math.max(...points.map((p: Vector3) => p.x)) / width,
+        top: Math.min(...points.map((p: Vector3) => p.y)) / height,
+        bottom: Math.max(...points.map((p: Vector3) => p.y)) / height,
+        unlit: panel.material.disableLighting,
+        texture: panel.material.emissiveTexture?.getSize() };
+    },
+    sampleTrial: () => {
+      const task = scenario?.activity;
+      if (!task) throw Error("Activity not ready");
+      task.metricsManager.startSession(task.config.blocks);
+      task.startBlock(0);
+    },
     snapshot: () => ({
+      generation,
+      renderedFrames: scene?.getFrameId() ?? 0,
       active: scenario?.evaluationStarted,
       ready: Boolean(scenario?.activity ?? scenario?.controller),
       events,
@@ -71,6 +97,7 @@ Object.assign(window, {
             : "museum";
       const p = CHECKPOINT_POSITIONS[theme];
       scene.activeCamera.position.set(p[0] + (inside ? 0 : 2), 1.65, p[2]);
+      return scene.getFrameId();
     },
   },
 });

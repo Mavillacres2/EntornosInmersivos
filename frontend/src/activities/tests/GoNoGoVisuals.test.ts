@@ -43,11 +43,11 @@ function createScene(): Scene {
   return new Scene(engine);
 }
 
-function createActivity(goProbability: number) {
+function createActivity(goProbability: number, fullSession = false) {
   const scene = createScene();
   const metrics = new MetricsManager();
   const config = { ...DEFAULT_GO_NO_GO_SESSION_CONFIG, goProbability,
-    blocks: [{ ...DEFAULT_GO_NO_GO_SESSION_CONFIG.blocks[0] }] };
+    blocks: (fullSession ? DEFAULT_GO_NO_GO_SESSION_CONFIG.blocks : [DEFAULT_GO_NO_GO_SESSION_CONFIG.blocks[0]]).map(block => ({ ...block })) };
   const distractors = { disableAll: vi.fn(), prepareAudio: vi.fn(), setCondition: vi.fn(),
     playStimulusCue: vi.fn(), playResponseCue: vi.fn(), dispose: vi.fn() };
   const telemetry = { onStateChange: vi.fn(), onBlockStart: vi.fn(), onTrialStart: vi.fn(),
@@ -116,14 +116,37 @@ describe("Go/No-Go presentation preserves the existing protocol", () => {
 
   it("still finishes a block on its original deadline while a response animation is active", () => {
     const { harness, config, telemetry } = createActivity(1);
-    // The first trial ends at 1200 ms; next starts at 2000 ms. Give this block a 2100 ms deadline.
-    config.blocks[0].durationMs = 2100;
+    // The second trial starts at 2000 ms with its complete 1200 ms window available.
+    config.blocks[0].durationMs = 3300;
     harness.startBlock(0);
-    vi.advanceTimersByTime(2050);
+    vi.advanceTimersByTime(3150);
     harness.registerStudentResponse("keyboard");
-    vi.advanceTimersByTime(50);
+    vi.advanceTimersByTime(150);
     expect(harness.state).toBe("finished");
     expect(telemetry.onActivityResult).toHaveBeenCalledOnce();
+  });
+
+  it('runs four exact 45 second blocks with 12 second rests and unchanged response windows', () => {
+    const { harness, config, telemetry, metrics } = createActivity(1, true);
+    expect(config.practiceTrials).toBe(8);
+    expect(config.blocks.map(block => block.durationMs)).toEqual([45000,45000,45000,45000]);
+    expect(config.restDurationMs).toBe(12000);
+    expect(config.stimulusDurationMs).toBe(1200);
+    expect(config.interStimulusIntervalMs).toBe(800);
+    harness.startBlock(0);
+    for(let block=0;block<4;block++) {
+      vi.advanceTimersByTime(44999); expect(harness.state).toBe('running-block');
+      vi.advanceTimersByTime(1); expect(harness.state).toBe(block===3?'finished':'resting');
+      if(block<3) {
+        vi.advanceTimersByTime(11999); expect(harness.state).toBe('resting');
+        vi.advanceTimersByTime(1); expect(harness.state).toBe('running-block');
+      }
+    }
+    expect(telemetry.onBlockStart).toHaveBeenCalledTimes(4);
+    expect(telemetry.onActivityResult).toHaveBeenCalledOnce();
+    const result=metrics.getSessionResults()!;
+    expect(result.totalDurationMs).toBe(180000+3*12000);
+    expect(result.trials.every(trial=>trial.stimulusEndedAt-trial.stimulusStartedAt===1200)).toBe(true);
   });
 });
 
