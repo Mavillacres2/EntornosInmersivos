@@ -143,12 +143,12 @@ export class ClassroomScene {
     this.guide = new VirtualGuideManager(scene, {
       theme: 'classroom', quality: getExplorationQuality(),
       beforeOpen: () => { this.cameraManager?.disablePointerLock(); this.audioManager?.stopAmbientAudio(); },
-      onClose: () => {}, onMenu: this.onReturnToMenu,
-      onComplete: () => { this.startExplorationAudio(); void this.beginEvaluationFlow(); }
+      onClose: () => this.checkpoint?.requireExit(), onMenu: this.onReturnToMenu,
+      onComplete: () => { void this.beginEvaluationFlow(); }
     });
     this.checkpoint = new ActivityCheckpoint(scene, CHECKPOINT_POSITIONS.classroom,
       () => !this.evaluationStarted && !this.guide?.isOpen,
-      () => { void this.beginEvaluationFlow(); });
+      () => this.guide?.open());
     document.addEventListener('keydown', this.escapeActivity, true);
     return scene;
   }
@@ -310,6 +310,7 @@ export class ClassroomScene {
     this.returnPosition = position ? [position.x, position.y, position.z] : null;
     this.checkpoint?.setActive(false);
     this.evaluationStarted = true;
+    this.audioManager?.stopAmbientAudio();
     this.guide?.dispose(); this.guide = null;
     this.explorationVisuals?.dispose(); this.explorationVisuals = null;
     this.setExplorationPanelBusy();
@@ -401,7 +402,7 @@ export class ClassroomScene {
   }
 
   private startExplorationAudio(): void {
-    if (this.guide?.isOpen) return;
+    if (this.evaluationStarted || this.guide?.isOpen) return;
     if (!this.explorationAudioEnabled) {
       return;
     }
@@ -412,6 +413,7 @@ export class ClassroomScene {
   }
 
   private toggleExplorationAudio(): void {
+    if (this.evaluationStarted || this.guide?.isOpen) return;
     this.explorationAudioEnabled = !this.explorationAudioEnabled;
     saveExplorationSoundEnabled(this.explorationAudioEnabled);
     this.audioManager?.setEnabled(this.explorationAudioEnabled);

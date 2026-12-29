@@ -107,12 +107,12 @@ export class GoNoGoActivity {
       </p>
 
       <p>
-        Si aparece el circulo <strong class="go-text">VERDE</strong>,
+        Si aparece el círculo <strong class="go-text">VERDE</strong>,
         presiona la barra espaciadora.
       </p>
 
       <p>
-        Si aparece el circulo <strong class="no-go-text">ROJO</strong>,
+        Si aparece el círculo <strong class="no-go-text">ROJO</strong>,
         no respondas.
       </p>
 
@@ -148,8 +148,8 @@ export class GoNoGoActivity {
 
     this.registerInputHandlers();
     this.renderPanel(`
-      <h1>Practica</h1>
-      <p>Mira la pizarra y responde segun el color.</p>
+      <h1>Práctica</h1>
+      <p>Mira la pizarra y responde según el color.</p>
     `);
 
     this.interTrialTimeoutId = window.setTimeout(() => {
@@ -177,8 +177,8 @@ export class GoNoGoActivity {
 
     this.createStimulus(stimulusType);
     this.renderPanel(`
-      <h1>Practica</h1>
-      <p>Ensayo ${this.currentPracticeTrialNumber} de ${this.config.practiceTrials}</p>
+      <h1>Práctica</h1>
+      <p>Reto ${this.currentPracticeTrialNumber} de ${this.config.practiceTrials}</p>
     `);
 
     this.stimulusTimeoutId = window.setTimeout(() => {
@@ -205,7 +205,7 @@ export class GoNoGoActivity {
     this.currentStimulusType = null;
 
     this.renderPanel(`
-      <h1>Practica</h1>
+      <h1>Práctica</h1>
       <p>${this.getPracticeFeedback(stimulusType, reason)}</p>
     `);
 
@@ -229,8 +229,8 @@ export class GoNoGoActivity {
     this.telemetry?.onStateChange(this.state);
 
     this.renderPanel(`
-      <h1>Practica finalizada</h1>
-      <p>Ahora comenzara la evaluacion.</p>
+      <h1>Práctica finalizada</h1>
+      <p>¡Ahora te toca!</p>
     `);
 
     this.countdownTimeoutId = window.setTimeout(() => {
@@ -252,7 +252,7 @@ export class GoNoGoActivity {
     }
 
     this.renderPanel(`
-      <h1>Evaluacion</h1>
+      <h1>¡A jugar!</h1>
       <p>Comenzamos en:</p>
       <p class="countdown">${secondsRemaining}</p>
     `);
@@ -463,9 +463,9 @@ export class GoNoGoActivity {
       this.renderPanel(`
         <h1>Descanso breve</h1>
 
-        <p>Bloque ${completedBlock.blockNumber} finalizado.</p>
+        <p>Ronda ${completedBlock.blockNumber} terminada.</p>
 
-        <p>Siguiente: ${nextBlock.label}</p>
+        <p>Descansa un momento.</p>
 
         <p>Comenzamos en:</p>
 
@@ -501,14 +501,14 @@ export class GoNoGoActivity {
     console.log("Resultados completos Go/No-Go por bloques:", results);
 
     this.renderPanel(`
-      <h1>Sesion finalizada</h1>
+      <h1>¡Lo lograste!</h1>
 
       <p>
-        La evaluacion termino correctamente.
+        Terminaste el juego de los colores.
       </p>
 
       <p>
-        Los resultados detallados se imprimieron en la consola del navegador.
+        ¡Gracias por jugar!
       </p>
 
       <button id="restartActivity" type="button">
@@ -542,7 +542,7 @@ export class GoNoGoActivity {
     }
 
     if (this.state === ActivityState.RunningBlock) {
-      this.registerOfficialResponse(inputType);
+      this.registerOfficialResponse();
     }
   }
 
@@ -559,7 +559,7 @@ export class GoNoGoActivity {
     this.finishPracticeTrial("response");
   }
 
-  private registerOfficialResponse(inputType: "keyboard"): void {
+  private registerOfficialResponse(): void {
     if (
       !this.responseEnabled ||
       this.trialFinished ||
@@ -570,7 +570,6 @@ export class GoNoGoActivity {
 
     const reactionTimeMs = performance.now() - this.currentStimulusStartedAt;
 
-    this.distractorManager.playResponseCue(inputType);
     this.metricsManager.registerResponse(reactionTimeMs);
     this.finishOfficialTrial("response");
   }
@@ -594,11 +593,11 @@ export class GoNoGoActivity {
     }
 
     if (stimulusType === "go" && reason === "timeout") {
-      return "Recuerda responder cuando el circulo sea verde.";
+      return "Recuerda responder cuando el círculo sea verde.";
     }
 
     if (stimulusType === "no-go" && reason === "response") {
-      return "Recuerda no responder cuando el circulo sea rojo.";
+      return "Recuerda no responder cuando el círculo sea rojo.";
     }
 
     return "Correcto. Cuando ves rojo, debes esperar.";
@@ -606,9 +605,8 @@ export class GoNoGoActivity {
 
   private renderRunningBlockPanel(block: GoNoGoBlockConfig): void {
     this.renderPanel(`
-      <h1>Bloque ${block.blockNumber}</h1>
-      <p>${block.label}</p>
-      <p>Manten tu atencion en la pizarra.</p>
+      <h1>Ronda ${block.blockNumber}</h1>
+      <p>Verde, pulsa ESPACIO. Rojo, espera.</p>
     `);
   }
 
@@ -644,7 +642,7 @@ export class GoNoGoActivity {
 
     stimulus.material = material;
     this.stimulus = stimulus;
-    this.distractorManager.playStimulusCue(stimulusType);
+    if (this.state === ActivityState.Practice) this.distractorManager.playStimulusCue(stimulusType);
   }
 
   private disposeStimulus(): void {

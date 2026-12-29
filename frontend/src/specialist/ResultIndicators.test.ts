@@ -1,0 +1,97 @@
+import { expect, it } from "vitest";
+import { cognitiveIndicators, distractorStarts } from "./ResultIndicators";
+
+it("incluye los rechazos del CPT sin asignarles tiempo", () => {
+  const values = Object.fromEntries(cognitiveIndicators("cpt", {
+    hits: 31, correctRejections: 105, totalTrials: 142, omissions: 4, commissionErrors: 2,
+    trials: [{hit:true, reactionTimeMs: 500}, {correctRejection:true, reactionTimeMs: null}]
+  }));
+  expect(values["Respuestas correctas"]).toBe(136);
+  expect(values["Precisión"]).toBeCloseTo(95.77);
+  expect(values["Tiempo medio de aciertos (ms)"]).toBe(500);
+});
+
+it("separa comisiones y tiempos de aciertos Go de las inhibiciones", () => {
+  const values = Object.fromEntries(cognitiveIndicators("go-no-go", {
+    totalCorrectResponses: 3, totalTrials: 4, averageReactionTimeMs: 300,
+    trials: [{correct:true, stimulusType:"go", reactionTimeMs:300},
+      {correct:true, stimulusType:"go", reactionTimeMs:500},
+      {correct:false, reactionTimeMs:100}, {correct:true, reactionTimeMs:null}]
+  }));
+  expect(values["Tiempo medio de aciertos (ms)"]).toBe(400);
+  expect(values["Media de todas las respuestas (ms)"]).toBe(300);
+  expect(values["Desviación estándar de aciertos (ms)"]).toBe(100);
+  expect(values["Mediana de aciertos (ms)"]).toBe(400);
+});
+
+it("presenta errores de selección, precisión y aciertos cronometrados del museo", () => {
+  const values = Object.fromEntries(cognitiveIndicators("visual-discrimination", {
+    global: { totalTrials:48, hits:19, errors:29, netScore:-10 },
+    byCondition:[{condition:"visual",hits:3,totalTrials:12}],
+    trials:[{isCorrect:true,rtMs:200},{isCorrect:false,rtMs:100}]
+  }));
+  expect(values["Precisión"]).toBeCloseTo(39.58);
+  expect(values["Errores de selección"]).toBe(29);
+  expect(values["Precisión · Visual"]).toBe(25);
+  expect(values["Aciertos cronometrados"]).toBe(1);
+});
+
+it("distingue la programación histórica y la actual de los inicios del museo", () => {
+  const indicators = Object.fromEntries(cognitiveIndicators("visual-discrimination", { trials: [
+    { distractorActive:true, distractorId:null, distractorOnsetOffsetMs:null },
+    { distractorPlanned:true, distractorActive:false },
+    { distractorPlanned:true, distractorActive:true, distractorId:"softRobotPass",
+      distractorOnsetOffsetMs:321, blockType:"combined", distractorType:"visual" },
+    { distractorActive:false }
+  ] }));
+  expect(indicators["Distractores programados"]).toBe(3);
+  expect(indicators["Inicios registrados"]).toBe(1);
+  expect(indicators["Programados sin inicio"]).toBe(2);
+  expect(indicators["Combinados solo visuales"]).toBe(1);
+});
+
+it("distingue un cero de una medición ausente", () => {
+  const values = Object.fromEntries(cognitiveIndicators("cpt", {hits:0, totalTrials:0, averageReactionTimeMs:0}));
+  expect(values["Precisión"]).toBeNull();
+  expect(values["Respuestas correctas"]).toBeNull();
+  expect(values["Tiempo medio de aciertos (ms)"]).toBeNull();
+  expect(values["Aciertos en objetivos"]).toBe(0);
+});
+
+it("excluye práctica, intentos interrumpidos y respuestas del conteo de inicios", () => {
+  const block = {scenarioId:"classroom",blockNumber:2};
+  const event = {...block,elapsedMs:5,type:"DISTRACTOR_STARTED",activityState:"running-block"};
+  const count = distractorStarts([event,{...event,attemptId:"old"},{...event,activityState:"practice"},
+    {...event,type:"DISTRACTOR_ORIENTATION_RESPONSE"}], [{attemptId:"old"}],true);
+  expect(count(block)).toBe(1);
+  expect(count({...block,blockNumber:3})).toBe(0);
+});
+
+
+it("separa la exposición, conserva las demoras y no inventa aciertos", () => {
+  const trials = [100,100,100,100,100,100,100,900].map((rtMs,i) => ({
+    isCorrect:true,rtMs,distractorPlanned:i<3,distractorId:i<2?"cue":null,distractorOnsetOffsetMs:i<2?50:null
+  }));
+  const v = Object.fromEntries(cognitiveIndicators("visual-discrimination",{trials}));
+  expect(v["Con inicio · aciertos"]).toBe(2);
+  expect(v["Sin inicio · ensayos"]).toBe(6);
+  expect(v["Aciertos prolongados"]).toBe(1);
+  expect(v["Tiempo medio de aciertos (ms)"]).toBe(200);
+  const short = Object.fromEntries(cognitiveIndicators("visual-discrimination",{trials:trials.slice(0,2)}));
+  expect(short["Sin inicio · precisión"]).toBeNull();
+  expect(short["Aciertos prolongados"]).toBeUndefined();
+});
+
+it("separa el inicio audiovisual de la ronda combinada y excluye otras rondas",()=>{
+  const trials = [true,false,false].map((isCorrect,i)=>({
+    blockType:"combined",isCorrect,distractorPlanned:true,distractorActive:i<2,
+    distractorType:i<2?"combined":"none",distractorId:i<2?"robot":null,distractorOnsetOffsetMs:i<2?130:null
+  }));
+  const values=Object.fromEntries(cognitiveIndicators("visual-discrimination",{
+    trials:[...trials,{...trials[0],blockType:"visual",distractorType:"visual"}]
+  }));
+  expect(values["Combinada · con inicio audiovisual"]).toBe(2);
+  expect(values["Combinada · aciertos con inicio audiovisual"]).toBe(1);
+  expect(values["Combinada · sin inicio"]).toBe(1);
+  expect(values["Combinada · aciertos sin inicio"]).toBe(0);
+});

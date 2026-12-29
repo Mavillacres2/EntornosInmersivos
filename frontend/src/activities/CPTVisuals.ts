@@ -1,3 +1,4 @@
+import { drawRoundRest } from './RoundRest';
 import type { DynamicTexture, Scene } from "@babylonjs/core";
 import { CanvasResponseAnimation, fittedActivityTitle, roundedCard, wrapActivityText } from "./ActivityVisuals";
 
@@ -63,6 +64,7 @@ export class CPTVisuals {
   private repaint(): void { const {ctx,width,height,texture} = this.surface();this.draw(ctx,width,height);texture.update(); }
 
   private draw(ctx: CanvasRenderingContext2D, width: number, height: number): void {
+    if (this.view.kind === "text" && this.view.title === "Descanso breve") return drawRoundRest(ctx,width,height,Number(this.view.lines[0]));
     ctx.save();ctx.scale(width / 2048, height / 1024);ctx.clearRect(0,0,2048,1024);
     const gradient = ctx.createLinearGradient(0,0,2048,1024);
     gradient.addColorStop(0,"#102b48");gradient.addColorStop(1,"#081c31");

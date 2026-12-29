@@ -21,6 +21,7 @@ services:
       dockerfile: backend/Dockerfile
     environment:
       NODE_ENV: production
+      LOCAL_AI: http://ollama:11434
       PORT: 3001
       MONGODB_URI: mongodb://mongo:27017
       MONGODB_DB_NAME: ${MONGODB_DB_NAME:-entornos_local}
@@ -32,6 +33,15 @@ services:
         condition: service_healthy
     restart: unless-stopped
     networks: [application, persistence]
+  ollama:
+    image: ollama/ollama:0.6.8
+    profiles: [ia]
+    networks: [application]
+    volumes: [ollama-models:/root/.ollama]
+    environment:
+      OLLAMA_KEEP_ALIVE: 1m
+      OLLAMA_NUM_PARALLEL: 1
+    mem_limit: 1800m
   mongo:
     image: mongo:7.0.16
     volumes: [mongo-data:/data/db]
@@ -55,3 +65,4 @@ networks:
     internal: true
 volumes:
   mongo-data: {}
+  ollama-models: {}

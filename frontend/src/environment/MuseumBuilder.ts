@@ -667,8 +667,8 @@ export class MuseumBuilder {
   }
 
   private createSculptures(): void {
-    this.createAbstractSphereSculpture(new Vector3(-2.95, 0, -3.72), "Conexiones");
-    this.createGeometricSculpture(new Vector3(2.9, 0, -3.55), "Equilibrio");
+    this.createAbstractSphereSculpture(new Vector3(-2.95, 0, -4.75), "Conexiones");
+    this.createGeometricSculpture(new Vector3(2.9, 0, -4.75), "Equilibrio");
     this.createHumanAbstractSculpture(new Vector3(-5.62, 0, 0.1), "Visitante");
     this.createMoleculeSculpture(new Vector3(5.95, 0, 4.12), "Materia");
   }
@@ -707,6 +707,7 @@ export class MuseumBuilder {
     this.shadowCasters.push(core);
 
     this.scene.onBeforeRenderObservable.add(() => {
+      if (this.scene.metadata?.assessmentActive) return;
       const delta = Math.min(0.03, this.scene.getEngine().getDeltaTime() / 1000);
 
       root.rotation.y += delta * 0.11;
@@ -1566,10 +1567,10 @@ export class MuseumBuilder {
 
   private createAnchors(): MuseumDistractorAnchors {
     return {
-      leftExhibitAnchor: this.createAnchor("museumLeftExhibitDistractorAnchor", new Vector3(-5.95, 2.4, 1.15)),
+      leftExhibitAnchor: this.createAnchor("museumLeftExhibitDistractorAnchor", new Vector3(-1.5, 4.14, 5.18)),
       rightExhibitAnchor: this.createAnchor("museumRightExhibitDistractorAnchor", new Vector3(5.95, 2.4, -2.05)),
       backVisitorAnchor: this.createAnchor("museumBackVisitorAudioAnchor", new Vector3(-3.8, 1.3, -6.2)),
-      robotPathAnchor: this.createAnchor("museumRobotPathAnchor", new Vector3(0, 0.46, -5.2))
+      robotPathAnchor: this.createAnchor("museumRobotPathAnchor", new Vector3(0, 0.4, 5.18))
     };
   }
 
@@ -1629,7 +1630,7 @@ export class MuseumBuilder {
   }
 
   private warnIfBoxTouchesAssessmentClearZone(options: BoxOptions): void {
-    if (!options.collides || options.height > 2.8) {
+    if (!options.collides || options.height > 2.8 || options.position.y - options.height / 2 > 2.8) {
       return;
     }
 

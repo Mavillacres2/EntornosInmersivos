@@ -1,3 +1,4 @@
+import { prioritize, reviewSchema } from "../services/LocalReview.js";
 import { Router } from "express";
 import type { NextFunction, Request, Response } from "express";
 import { z } from "zod";
@@ -44,6 +45,10 @@ export function createApiRouter(
   router.post('/auth/login',asyncRoute((request,response)=>auth.login(request,response)));
   router.post('/auth/lock',(request,response)=>auth.lock(request,response));
   router.get('/auth/session',(request,response)=>{response.setHeader('Cache-Control','no-store');response.json({authorized:auth.authorized(request)});});
+  router.post("/review", auth.require, asyncRoute(async (request, response) => {
+    response.setHeader("Cache-Control", "no-store");
+    response.json(await prioritize(reviewSchema.parse(request.body)));
+  }));
   const behaviorBatchSchema = createBehaviorBatchSchema(config.maxBatchSize);
   const eventBatchSchema = createEventBatchSchema(config.maxBatchSize);
 

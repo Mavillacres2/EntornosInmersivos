@@ -6,3 +6,5 @@ body[data-activity-active] .guideTop [data-action="menu"]{visibility:hidden}
 .menuHost{position:static;inset:auto;z-index:auto;background:none;backdrop-filter:none;pointer-events:none}
 .menuHost::before{content:"";position:fixed;inset:0;z-index:90;background:#183c33a8;backdrop-filter:blur(5px);pointer-events:auto}
 .hostMessage,.hostName{position:fixed;z-index:92}
+
+.activityExit[data-warning=true]{background:#fff2cc;color:#553308;border-color:#dca843;max-width:calc(100vw - 32px)}

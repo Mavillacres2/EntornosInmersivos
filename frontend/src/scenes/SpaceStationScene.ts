@@ -137,8 +137,8 @@ export class SpaceStationScene {
     this.guide = new VirtualGuideManager(scene, {
       theme: 'space', quality: getExplorationQuality(),
       beforeOpen: () => { this.cameraManager?.disablePointerLock(); this.audioManager?.stopAmbientAudio(); },
-      onClose: () => {}, onMenu: this.onReturnToMenu,
-      onComplete: () => { this.startStationAudio(); void this.beginEvaluationFlow(); }
+      onClose: () => this.checkpoint?.requireExit(), onMenu: this.onReturnToMenu,
+      onComplete: () => { void this.beginEvaluationFlow(); }
     });
 
     this.startCPTActivity = () => {
@@ -181,7 +181,7 @@ export class SpaceStationScene {
 
     this.checkpoint = new ActivityCheckpoint(scene, CHECKPOINT_POSITIONS.space,
       () => !this.evaluationStarted && !this.guide?.isOpen,
-      () => { void this.beginEvaluationFlow(); });
+      () => this.guide?.open());
     document.addEventListener('keydown', this.escapeActivity, true);
     return scene;
   }
@@ -304,6 +304,7 @@ export class SpaceStationScene {
     this.returnPosition = position ? [position.x, position.y, position.z] : null;
     this.checkpoint?.setActive(false);
     this.evaluationStarted = true;
+    this.audioManager?.stopAmbientAudio();
     this.guide?.dispose(); this.guide = null;
     this.explorationVisuals?.dispose(); this.explorationVisuals = null;
     this.setExplorationPanelBusy();
@@ -360,7 +361,7 @@ export class SpaceStationScene {
   }
 
   private startStationAudio(): void {
-    if (this.guide?.isOpen) return;
+    if (this.evaluationStarted || this.guide?.isOpen) return;
     if (!this.stationAudioEnabled) {
       return;
     }
@@ -371,6 +372,7 @@ export class SpaceStationScene {
   }
 
   private toggleStationAudio(): void {
+    if (this.evaluationStarted || this.guide?.isOpen) return;
     this.stationAudioEnabled = !this.stationAudioEnabled;
     saveExplorationSoundEnabled(this.stationAudioEnabled);
     this.audioManager?.setEnabled(this.stationAudioEnabled);

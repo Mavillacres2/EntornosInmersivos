@@ -1,3 +1,4 @@
+import { drawRoundRest } from '../RoundRest';
 import type { DynamicTexture, Scene } from "@babylonjs/core";
 import { activityCanvas, CanvasResponseAnimation, fittedActivityTitle, roundedCard, wrapActivityText } from "../ActivityVisuals";
 import type { FaceIndex, InputMode, VisualDiscriminationState } from "./VisualDiscriminationTypes";
@@ -35,7 +36,9 @@ export class VisualDiscriminationVisuals {
   text(title: string, lines: string[], state: VisualDiscriminationState): void {
     this.animation.stop();
     const texture=this.getTexture(),ctx=texture.getContext() as unknown as CanvasRenderingContext2D;
-    const size=texture.getSize();this.background(ctx,size.width,size.height);
+    const size=texture.getSize();
+    if(state==="resting"){drawRoundRest(ctx,size.width,size.height,Number(lines[0]));texture.update();return;}
+    this.background(ctx,size.width,size.height);
     ctx.save();ctx.scale(size.width/2048,size.height/1024);ctx.textAlign="center";ctx.textBaseline="middle";
     this.brand(ctx);
     ctx.fillStyle="#fbf5e8";fittedActivityTitle(ctx,title,88,1770);ctx.fillText(title,1024,185);
@@ -48,14 +51,14 @@ export class VisualDiscriminationVisuals {
         ctx.fillStyle="#fff5e5";ctx.font="800 46px Arial";ctx.fillText(label,x+246,510);
         ctx.fillStyle="#e2ded7";ctx.font="400 35px Arial";ctx.fillText(hint,x+246,590);
       });
-      ctx.fillStyle="#deded8";ctx.font="400 41px Arial";ctx.fillText("Encuentra la cara diferente y guárdala en tu ficha de exploración.",1024,746);
+      ctx.fillStyle="#deded8";ctx.font="400 41px Arial";ctx.fillText("Elige la cara que no se repite.",1024,746);
       roundedCard(ctx,559,833,930,106,27,"#e6c992","#f5e6c9");
       ctx.fillStyle="#322f45";ctx.font="800 43px Arial";ctx.fillText("1  PARA PRACTICAR     ·     M  MENÚ",1024,886);
     } else {
       ctx.fillStyle="#e5e4dd";ctx.font="500 48px Arial";
       const wrapped=lines.flatMap(line=>wrapActivityText(ctx,line,1740));
       wrapped.slice(0,7).forEach((line,index)=>{
-        const countdown=state==='countdown'&&lines.length===2&&index===1;
+        const countdown=state==='countdown'&&lines.length===2&&index===1&&/^\d+$/.test(line);
         ctx.font=countdown?"900 230px Arial":"500 48px Arial";
         ctx.fillStyle=countdown?"#e6c864":"#e5e4dd";
         ctx.fillText(line,1024,320+index*(countdown?170:76));
@@ -69,7 +72,7 @@ export class VisualDiscriminationVisuals {
     positions.forEach((x,index)=>{
       roundedCard(ctx,x-210,250,420,545,32,"#e7e1d3","#d2b780");
       ctx.fillStyle="#a79a7d";ctx.font="700 24px Arial";ctx.textAlign="center";
-      ctx.fillText(`RETRATO 0${index+1}`,x,294);
+      ctx.fillText(`CARA ${index+1}`,x,294);
     });
     ctx.fillStyle="#ddd9d6";ctx.font="500 34px Arial";ctx.textAlign="center";
     ctx.fillText(this.inputMode==='reticle-click'?"MIRA  ·  COMPARA  ·  APUNTA Y HAZ CLIC":"MIRA  ·  COMPARA  ·  ELIGE CON 1, 2 O 3",1024,938);
@@ -119,7 +122,7 @@ export class VisualDiscriminationVisuals {
 
   private brand(ctx: CanvasRenderingContext2D): void {
     ctx.save();ctx.fillStyle="#e4c68f";ctx.font="700 29px Arial";ctx.textAlign="center";ctx.textBaseline="middle";
-    ctx.fillText("M I C A  ·  A R C H I V O   D E   E X P L O R A D O R E S",1024,79);ctx.restore();
+    ctx.fillText("M U S E O   D E   C A R A S",1024,79);ctx.restore();
   }
   private album(ctx: CanvasRenderingContext2D): void {
     roundedCard(ctx,1734,795,212,152,18,"#e2c28c","#f9e4b8");

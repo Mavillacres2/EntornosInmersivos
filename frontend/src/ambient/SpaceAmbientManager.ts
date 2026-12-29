@@ -123,6 +123,19 @@ export class SpaceAmbientManager implements SpaceVisualEffectsController {
 
   setCondition(condition: CPTBlockCondition): void {
     this.condition = condition;
+    if (this.mode !== "evaluation") return;
+    this.satelliteMotion.active = this.asteroidMotion.active = false;
+    this.doorMotion.active = this.robotMotion.active = false;
+    this.elements.satelliteRoot.setEnabled(false);
+    this.elements.asteroidPassMesh.setEnabled(false);
+    this.restoreDoor();
+    this.restoreRobot();
+    if (this.panelPulse.material) {
+      this.panelPulse.material.alpha = 0.22;
+      this.panelPulse.material.emissiveColor = this.panelPulse.material.diffuseColor.scale(0.32);
+    }
+    this.panelPulse.active = false;
+    this.panelPulse.material = null;
   }
 
   playSatellitePass(durationMs: number = 6_600): number {
@@ -191,7 +204,8 @@ export class SpaceAmbientManager implements SpaceVisualEffectsController {
 
   private update(): void {
     const deltaMs = this.scene.getEngine().getDeltaTime();
-    const motionScale = this.getMotionScale();
+    if (this.mode === "evaluation" && (this.condition === "baseline" || this.condition === "auditory")) return;
+    const motionScale = this.mode === "exploration" ? 1 : 0;
 
     this.elapsedMs += deltaMs;
     this.updatePlanets(deltaMs, motionScale);
@@ -401,26 +415,6 @@ export class SpaceAmbientManager implements SpaceVisualEffectsController {
 
     window.clearTimeout(this.explorationSatelliteTimeoutId);
     this.explorationSatelliteTimeoutId = null;
-  }
-
-  private getMotionScale(): number {
-    if (this.mode === "exploration") {
-      return 1;
-    }
-
-    switch (this.condition) {
-      case "baseline":
-        return 0.18;
-
-      case "auditory":
-        return 0.16;
-
-      case "visual":
-        return 0.42;
-
-      case "combined":
-        return 0.48;
-    }
   }
 
   private getProgress(motion: TimedVectorMotion): number {

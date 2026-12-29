@@ -19,7 +19,6 @@ import {
 import type {
   CPTBlockConfig,
   CPTSessionConfig,
-  CPTSessionResult
 } from "./CPTTypes";
 
 interface CPTActivityOptions {
@@ -113,9 +112,9 @@ export class CPTActivity {
     );
 
     this.registerInputHandlers();
-    this.renderTextScreen("Practica", [
+    this.renderTextScreen("Práctica", [
       `Responde solo cuando aparezca ${this.config.targetLetter}.`,
-      "Preparate."
+      "¡Prepárate!"
     ]);
 
     this.interTrialTimeoutId = window.setTimeout(() => {
@@ -169,9 +168,9 @@ export class CPTActivity {
     this.responseEnabled = false;
     this.clearStimulusTimeout();
     this.currentStimulus = null;
-    this.renderTextScreen("Practica", [
+    this.renderTextScreen("Práctica", [
       this.getPracticeFeedback(stimulus, reason),
-      `Ensayo ${this.currentPracticeTrialNumber} de ${this.config.practiceTrials}.`
+      `Reto ${this.currentPracticeTrialNumber} de ${this.config.practiceTrials}.`
     ]);
 
     this.interTrialTimeoutId = window.setTimeout(() => {
@@ -191,9 +190,9 @@ export class CPTActivity {
     this.clearStimulusTimeout();
     this.state = CPTActivityState.Countdown;
     this.telemetry?.onStateChange(this.state);
-    this.renderTextScreen("Practica finalizada", [
-      "Ahora comenzara la evaluacion.",
-      "Durante los bloques solo veras letras."
+    this.renderTextScreen("Práctica finalizada", [
+      "¡Ahora te toca!",
+      "Mira las letras."
     ]);
 
     this.countdownTimeoutId = window.setTimeout(() => {
@@ -355,7 +354,7 @@ export class CPTActivity {
       return;
     }
 
-    const completedBlock = this.currentBlock;
+
     const nextBlockIndex = this.currentBlockIndex + 1;
 
     this.responseEnabled = false;
@@ -376,10 +375,10 @@ export class CPTActivity {
       return;
     }
 
-    this.startRest(completedBlock, nextBlockIndex);
+    this.startRest(nextBlockIndex);
   }
 
-  private startRest(completedBlock: CPTBlockConfig, nextBlockIndex: number): void {
+  private startRest(nextBlockIndex: number): void {
     const nextBlock = this.config.blocks[nextBlockIndex];
 
     if (!nextBlock) {
@@ -409,11 +408,7 @@ export class CPTActivity {
         return;
       }
 
-      this.renderTextScreen("Descanso breve", [
-        `Bloque ${completedBlock.blockNumber} finalizado.`,
-        `Siguiente: ${nextBlock.label}.`,
-        `Comenzamos en ${Math.ceil(remainingMs / 1000)}.`
-      ]);
+      this.renderTextScreen("Descanso breve", [String(Math.ceil(remainingMs / 1000))]);
 
       this.restTimeoutId = window.setTimeout(() => {
         this.restTimeoutId = null;
@@ -443,7 +438,7 @@ export class CPTActivity {
     );
 
     console.log("CPT SESSION RESULT", results);
-    this.renderFinishedScreen(results);
+    this.renderFinishedScreen();
   }
 
   private handleKeyDown(event: KeyboardEvent): void {
@@ -480,7 +475,7 @@ export class CPTActivity {
       return;
     }
 
-    this.distractorManager.playResponseCue();
+    if (this.state === CPTActivityState.Practice) this.distractorManager.playResponseCue();
 
     if (this.state === CPTActivityState.Practice) {
       this.finishPracticeTrial("response");
@@ -620,11 +615,10 @@ export class CPTActivity {
 
   private renderStimulusLetter(letter: string): void { this.visuals.letter(letter); }
 
-  private renderFinishedScreen(results: CPTSessionResult): void {
+  private renderFinishedScreen(): void {
     this.renderTextScreen("Actividad completada", [
-      "La sesion termino correctamente.",
-      "Los resultados se imprimieron en la consola.",
-      `Ensayos registrados: ${results.totalTrials}.`,
+      "¡Terminaste la misión!",
+      "¡Gracias por jugar!",
       "ESPACIO para repetir."
     ]);
   }

@@ -121,13 +121,14 @@ export class MenuHost {
                 return;
             const now = performance.now(), dt = Math.min(.1, (now - this.lastFrame) / 1000);
             this.lastFrame = now;
-            const elapsed = (now - this.phaseStart) / 1000, t = Math.min(1, elapsed / duration), ease = t * t * (3 - 2 * t);
+            const elapsed = (now - this.phaseStart) / 1000, t = Math.min(1, elapsed / duration), ease = t * t * t * (10 + t * (-15 + 6 * t));
             const departing = this.phase === 'leaving', moving = this.phase !== 'talking';
             const bodyMotion = reduced ? .1 : 1;
-            const approach = reduced ? .35 : 4.2;
+            const approach = reduced ? .35 : 2.8;
             const depth = departing ? 3.6 + ease * (reduced ? .35 : 4.5) : this.phase === 'entering' ? 3.6 + (1 - ease) * approach : 3.6;
             const lateral = departing ? x() + ease * (reduced ? .12 : 1.4) : this.phase === 'entering' ? x() + (reduced ? .12 : 1.5) * (1 - ease) : x();
-            this.character.root.position.set(lateral, innerWidth < 700 ? -.46 : -.92, depth);
+            const sway = reduced || moving ? 0 : Math.min(1, elapsed) * Math.sin(elapsed * 1.3);
+            this.character.root.position.set(lateral + .09 * sway, (innerWidth < 700 ? -.46 : -.92) + .045 * sway, depth - .04 * sway);
             this.character.root.rotationQuaternion = Quaternion.RotationYawPitchRoll((moving ? (departing ? ease * .5 : (1 - ease) * -.45) : Math.sin(elapsed * .5) * .04) * bodyMotion, 0, 0);
             const voice = this.speech.snapshot(), amplitude = this.lip.amplitude(voice);
             animation.update(dt, amplitude, voice.state === 'playing' && !voice.muted && voice.volume > 0, voice.currentTime, this.lip.pose(voice));

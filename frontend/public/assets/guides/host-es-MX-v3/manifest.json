@@ -1,0 +1,38 @@
+﻿{
+    "version":  "host-es-MX-v3",
+    "voice":  "Microsoft Sabina Desktop",
+    "locale":  "es-MX",
+    "availableVoices":  [
+                            {
+                                "Name":  "Microsoft Sabina Desktop",
+                                "Culture":  "es-MX"
+                            },
+                            {
+                                "Name":  "Microsoft Zira Desktop",
+                                "Culture":  "en-US"
+                            }
+                        ],
+    "engine":  "Windows System.Speech",
+    "rate":  1,
+    "sentencePauseMs":  70,
+    "generatedAt":  "2026-12-29T07:00:13.4666115Z",
+    "sourceSHA256":  "e473d163fecba05f44208f8d5347526d87c5c9830f2d08b6b017f6d6821878cc",
+    "clips":  [
+                  {
+                      "id":  "host-welcome",
+                      "text":  "¡Hola, soy Luma! Elige una aventura para empezar.",
+                      "sha256":  "c3412e193bafda1ddca6981f6ff8d0acabd7e88495a9f5dac70b58ff9b4f2c33",
+                      "bytes":  175170,
+                      "visemeCount":  44,
+                      "wordCount":  8
+                  },
+                  {
+                      "id":  "host-farewell",
+                      "text":  "¡Lo lograste! Gracias por jugar conmigo. ¡Hasta pronto!",
+                      "sha256":  "70026db8cd498a1e3ed4555d911741b366ec413a24b795c615f1ac4fca2ed940",
+                      "bytes":  214466,
+                      "visemeCount":  51,
+                      "wordCount":  8
+                  }
+              ]
+}

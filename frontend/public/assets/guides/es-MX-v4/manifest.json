@@ -1,0 +1,118 @@
+﻿{
+    "version":  "es-MX-v4",
+    "voice":  "Microsoft Sabina Desktop",
+    "locale":  "es-MX",
+    "availableVoices":  [
+                            {
+                                "Name":  "Microsoft Sabina Desktop",
+                                "Culture":  "es-MX"
+                            },
+                            {
+                                "Name":  "Microsoft Zira Desktop",
+                                "Culture":  "en-US"
+                            }
+                        ],
+    "engine":  "Windows System.Speech",
+    "rate":  0,
+    "sentencePauseMs":  235,
+    "generatedAt":  "2026-12-29T06:40:11.9618057Z",
+    "sourceSHA256":  "b41d050815ca7dd5a6ad617119ea2ab488b57a83a9f1502b67c1fa90ff2968df",
+    "clips":  [
+                  {
+                      "id":  "classroom-welcome",
+                      "text":  "¡Hola! Soy Luma. ¿Jugamos con los colores? Mira cómo lo hago.",
+                      "sha256":  "db1a2a6685c661c3ece8e4f7781c92cd64e3c4e9c5b150db5c7a4eb038e9976a",
+                      "bytes":  267470,
+                      "visemeCount":  55,
+                      "wordCount":  11
+                  },
+                  {
+                      "id":  "classroom-rules",
+                      "text":  "¿Ves el círculo verde? Pulsa la barra de espacio. Si ves el rojo, espera.",
+                      "sha256":  "4e2123b7ca3d0c8b8cfd5debfe48c10397655cd7b2a967fe07c5aa16afe13259",
+                      "bytes":  242446,
+                      "visemeCount":  64,
+                      "wordCount":  14
+                  },
+                  {
+                      "id":  "classroom-demo",
+                      "text":  "Mira el verde. ¡Pulsa espacio! Ahora mira el rojo. Deja las manos quietas.",
+                      "sha256":  "5a0f7d524835fca16f07ff32bbfde5aad004e0bb508a14c6e8a67a34e7c802dc",
+                      "bytes":  302346,
+                      "visemeCount":  67,
+                      "wordCount":  13
+                  },
+                  {
+                      "id":  "classroom-ready",
+                      "text":  "¡Te toca! Vamos a practicar. Si quieres, podemos repetir el ejemplo.",
+                      "sha256":  "b2e2fe44818fa5e55666759a46d466bd628c8c424f1acd1bb7969e46bf070f6d",
+                      "bytes":  259346,
+                      "visemeCount":  62,
+                      "wordCount":  11
+                  },
+                  {
+                      "id":  "space-welcome",
+                      "text":  "¡Hola! Soy Nova. ¿Me ayudas a encontrar una letra en el espacio?",
+                      "sha256":  "a9d1856759ed5a0b9d492c194fc0bc2d5ded18250fe392ae3d8292327a8b8843",
+                      "bytes":  233870,
+                      "visemeCount":  56,
+                      "wordCount":  12
+                  },
+                  {
+                      "id":  "space-rules",
+                      "text":  "Busca la equis. Cuando aparezca, pulsa la barra de espacio. Si ves otra letra, espera.",
+                      "sha256":  "95f90a3ddbad9f0c1253ebde3b1ece9c97eb9211b3f8c3121df28c1923eb2f2c",
+                      "bytes":  277646,
+                      "visemeCount":  76,
+                      "wordCount":  15
+                  },
+                  {
+                      "id":  "space-demo",
+                      "text":  "Aquí está la equis. ¡Pulsa espacio! Ahora aparece una a. Espera, esa no es.",
+                      "sha256":  "186cff8e420ea4c9d045d7c59efa1113160d7c14531d0aef2fef66ffa2dcdad4",
+                      "bytes":  322026,
+                      "visemeCount":  66,
+                      "wordCount":  14
+                  },
+                  {
+                      "id":  "space-ready",
+                      "text":  "¡Vamos a practicar! Recuerda que solo pulsamos cuando aparece la equis.",
+                      "sha256":  "64e3f973acdf7fac0b89bfcc88f7156054228cfd571fd3f9cfd1f00d109680e7",
+                      "bytes":  229196,
+                      "visemeCount":  62,
+                      "wordCount":  11
+                  },
+                  {
+                      "id":  "museum-welcome",
+                      "text":  "¡Hola! Soy Mica. ¿Buscamos juntos la cara diferente?",
+                      "sha256":  "eb38e72378a17af0c77dfaf37cc53f3f95c8aee0c3f03d1401d3eb0ed1977750",
+                      "bytes":  218030,
+                      "visemeCount":  48,
+                      "wordCount":  8
+                  },
+                  {
+                      "id":  "museum-rules",
+                      "text":  "Mira las tres caras. Dos son iguales. Busca la diferente y haz clic en ella.",
+                      "sha256":  "c72bff509249b8c30ac93be5bdf34b997986ac78276f6cc641dc5eabbbfe89d6",
+                      "bytes":  239406,
+                      "visemeCount":  66,
+                      "wordCount":  15
+                  },
+                  {
+                      "id":  "museum-demo",
+                      "text":  "Estas dos sonríen. Son iguales. Mira la última. ¡Esa es la diferente! Haz clic en ella cuando juegues.",
+                      "sha256":  "41c26b820f18a8f485d87bcb5c95358da408615548e944c500d686d44f53a664",
+                      "bytes":  390336,
+                      "visemeCount":  91,
+                      "wordCount":  18
+                  },
+                  {
+                      "id":  "museum-ready",
+                      "text":  "¡Ahora te toca! Mira con calma antes de elegir.",
+                      "sha256":  "4ffe363ae6310498353e4eb99be79bac6e97c6b00a1053f0d35625961230c82a",
+                      "bytes":  182874,
+                      "visemeCount":  41,
+                      "wordCount":  9
+                  }
+              ]
+}

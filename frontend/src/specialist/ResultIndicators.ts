@@ -1,0 +1,174 @@
+import type { TimelineEvent } from "./SpecialistDataApi";
+
+type Data = Record<string, unknown>;
+type Indicator = [string, number | null, string?];
+
+function number(value: unknown): number | null {
+  return typeof value === "number" && Number.isFinite(value) ? value : null;
+}
+
+function rows(value: unknown): Data[] {
+  return Array.isArray(value) ? value.filter(item => item && typeof item === "object") : [];
+}
+
+function percentage(correct: number | null, total: number | null): number | null {
+  return correct !== null && total !== null && total > 0 ? 100 * correct / total : null;
+}
+
+export function cognitiveIndicators(activity: string, result: Data): Indicator[] {
+  const museum = activity === "visual-discrimination";
+  const cpt = activity === "cpt";
+  const data = (museum ? result.global ?? {} : result) as Data;
+  const trials = rows(result.trials);
+  const total = number(data.totalTrials);
+  const hits = number(data.hits);
+  const rejected = number(data.correctRejections);
+  let correct = number(data.totalCorrectResponses);
+  if (museum) correct = hits;
+  if (cpt) correct = hits !== null && rejected !== null ? hits + rejected : correct;
+
+  const metrics: Indicator[] = [
+    ["Precisión", percentage(correct, total), "%"],
+    ["Ensayos", total],
+    ["Respuestas correctas", correct],
+    ["Omisiones", number(data.omissions)]
+  ];
+  if (museum) {
+    metrics.push(["Errores de selección", number(data.errors)], ["Puntuación neta", number(data.netScore)]);
+  } else {
+    metrics.push(["Errores de comisión", number(data.commissionErrors)],
+      ["Ensayos de respuesta", number(cpt ? data.targets : data.totalGoTrials)],
+      ["Ensayos de espera", number(cpt ? data.nonTargets : data.totalNoGoTrials)]);
+    if (cpt) metrics.push(["Aciertos en objetivos", hits], ["Rechazos correctos", rejected]);
+    else metrics.push(["Aciertos Go", number(data.correctGoResponses)],
+      ["Inhibiciones correctas No-Go", number(data.correctNoGoInhibitions)]);
+  }
+
+  const times = trials
+    .filter(t => museum ? t.isCorrect : cpt ? t.hit : t.correct && t.stimulusType === "go")
+    .map(t => number(museum ? t.rtMs : t.reactionTimeMs))
+    .filter((v): v is number => v !== null && v >= 0)
+    .sort((a, b) => a - b);
+  const count = times.length;
+  const mean = count ? times.reduce((a, b) => a + b, 0) / count : null;
+  const median = count ? (times[Math.floor((count - 1) / 2)]! + times[Math.floor(count / 2)]!) / 2 : null;
+  const deviation = mean === null ? null :
+    Math.sqrt(times.reduce((sum, t) => sum + (t - mean) ** 2, 0) / count);
+  const stored = !trials.length && (museum || cpt) && hits;
+  metrics.push(
+    ["Aciertos cronometrados", trials.length ? count : null],
+    ["Tiempo medio de aciertos (ms)", stored ? number(data.meanRtMs ?? data.averageReactionTimeMs) : mean],
+    ["Mediana de aciertos (ms)", stored ? number(data.medianRtMs) : median],
+    ["Desviación estándar de aciertos (ms)", stored ? number(data.sdRtMs ?? data.reactionTimeStdDevMs) : deviation]
+  );
+  if (count >= 8) {
+    const quartile = (fraction: number) => {
+      const pos = (count - 1) * fraction;
+      const base = Math.floor(pos);
+      return times[base]! + (pos - base) * (times[base + 1]! - times[base]!);
+    };
+    const q3 = quartile(0.75);
+    const limit = q3 + 1.5 * (q3 - quartile(0.25));
+    metrics.push(["Umbral descriptivo (ms)", limit], ["Aciertos prolongados", times.filter(t => t > limit).length],
+      ["Acierto más lento (ms)", times[count - 1]!]);
+  }
+  if (activity === "go-no-go") {
+    const hasResponses = !trials.length || trials.some(t => number(t.reactionTimeMs) !== null);
+    metrics.push(["Media de todas las respuestas (ms)", hasResponses ? number(data.averageReactionTimeMs) : null],
+      ["Desviación de todas las respuestas (ms)", hasResponses ? number(data.reactionTimeStdDevMs) : null]);
+  }
+  if (museum) {
+    const known = trials.length > 0 && trials.every(t => typeof (t.distractorPlanned ?? t.distractorActive) === "boolean");
+    const planned = trials.filter(t => t.distractorPlanned ?? t.distractorActive);
+    const started = planned.filter(t => t.distractorId && number(t.distractorOnsetOffsetMs) !== null);
+    metrics.push(
+      ["Distractores programados", known ? planned.length : null],
+      ["Inicios registrados", known ? started.length : null],
+      ["Programados sin inicio", known ? planned.length - started.length : null],
+      ["Respuestas antes del inicio previsto", known && planned.every(t => number(t.plannedDistractorOnsetMs) !== null)
+        ? planned.filter(t => !started.includes(t) && number(t.rtMs) !== null && Number(t.rtMs) < Number(t.plannedDistractorOnsetMs)).length : null],
+      ["Combinados solo visuales", known ? started.filter(t => t.blockType === "combined" && t.distractorType === "visual").length : null]
+    );
+    if (known && trials.every(t => typeof t.isCorrect === "boolean")) {
+      const withCue = new Set(started);
+      for (const [name, group] of [
+        ["Con inicio", started],
+        ["Sin inicio", trials.filter(t => !withCue.has(t))]
+      ] as const) {
+        const hits = group.filter(t => t.isCorrect).length;
+        metrics.push([name + " · ensayos", group.length], [name + " · aciertos", hits],
+          [name + " · precisión", percentage(hits, group.length), "%"]);
+      }
+    }
+    const combined = trials.filter(t => t.blockType === "combined");
+    if (known && combined.length && combined.every(t => typeof t.isCorrect === "boolean")) {
+      const exposed = combined.filter(t => started.includes(t) && t.distractorType === "combined");
+      const unexposed = combined.filter(t => !started.includes(t));
+      if (exposed.length && unexposed.length) metrics.push(
+        ["Combinada · con inicio audiovisual", exposed.length],
+        ["Combinada · aciertos con inicio audiovisual", exposed.filter(t => t.isCorrect).length],
+        ["Combinada · sin inicio", unexposed.length],
+        ["Combinada · aciertos sin inicio", unexposed.filter(t => t.isCorrect).length]
+      );
+    }
+    const labels: Record<string, string> = { none: "Sin distractores", visual: "Visual", auditory: "Auditiva", combined: "Combinada" };
+    for (const block of rows(result.byCondition)) {
+      const label = labels[String(block.condition)];
+      if (label) metrics.push(["Precisión · " + label, percentage(number(block.hits), number(block.totalTrials)), "%"]);
+    }
+  }
+  return metrics;
+}
+
+export function describeActivity(metrics: Indicator[]): string {
+  const get = (label: string) => metrics.find(([name]) => name === label)?.[1] ?? null;
+  const total = get("Ensayos");
+  const correct = get("Respuestas correctas");
+  if (!total || correct === null) return "Faltan datos para resumir esta actividad.";
+  const sentences = [`Se resolvieron correctamente ${correct} de ${total} retos.`];
+  const omissions = get("Omisiones");
+  const respond = get("Ensayos de respuesta");
+  const wait = get("Ensayos de espera");
+  if (omissions !== null && respond !== 0) sentences.push(omissions
+    ? respond ? `En ${omissions} de ${respond} ocasiones faltó la respuesta esperada.` : `En ${omissions} faltó una respuesta esperada.`
+    : "No hubo omisiones.");
+  const selection = get("Errores de selección");
+  if (selection !== null) sentences.push(`Se eligió una cara incorrecta en ${selection} de ${total} ensayos. La puntuación neta resta estos errores de los aciertos.`);
+  const errors = get("Errores de comisión");
+  if (errors !== null && wait !== 0) sentences.push(wait
+    ? `Se respondió en ${errors} de ${wait} ocasiones en las que correspondía esperar.`
+    : `Se registraron ${errors} respuestas cuando correspondía esperar.`);
+  const withheld = get("Inhibiciones correctas No-Go") ?? get("Rechazos correctos");
+  if (withheld !== null) sentences.push(`En ${withheld} ensayos se esperó correctamente sin responder. Estos aciertos cuentan para la precisión y no tienen tiempo de respuesta.`);
+  const median = get("Mediana de aciertos (ms)");
+  const count = get("Aciertos cronometrados");
+  if (median !== null && count) sentences.push(`El tiempo central de los ${count} aciertos cronometrados fue de ${Math.round(median)} ms.`);
+  const slow = get("Aciertos prolongados");
+  if (slow !== null && slow > 0) {
+    sentences.push(`Se detectaron tiempos prolongados en ${slow} de los ${count} aciertos cronometrados. Se conservan en el promedio. La mediana es menos sensible a esas demoras.`);
+  }
+  const planned = get("Distractores programados");
+  const started = get("Inicios registrados");
+  if (planned !== null && started !== null && planned > 0) {
+    sentences.push(`Se registró el inicio de ${started} de ${planned} distractores previstos.`);
+    if (started < planned) {
+      const early = get("Respuestas antes del inicio previsto");
+      if (early) sentences.push("En " + early + " de " + (planned - started) + " casos sin inicio, la respuesta llegó antes del momento previsto.");
+      else sentences.push("Las rondas incluyen retos sin inicio de distractor.");
+    }
+    const both = get("Combinada · con inicio audiovisual");
+    const neither = get("Combinada · sin inicio");
+    if (both && neither) sentences.push(`Dentro de la ronda combinada hubo ${get("Combinada · aciertos con inicio audiovisual")} de ${both} aciertos con inicio audiovisual y ${get("Combinada · aciertos sin inicio")} de ${neither} sin inicio.`);
+    sentences.push("La comparación describe coincidencias y no demuestra causalidad.");
+  }
+  return sentences.join(" ");
+}
+
+export function distractorStarts(events: TimelineEvent[], interruptions: Data[], evaluationOnly: boolean) {
+  const excluded = new Set(interruptions.map(item => item.attemptId).filter(Boolean));
+  const starts = events.filter(event => event.type === "DISTRACTOR_STARTED" &&
+    (!evaluationOnly || ((!event.attemptId || !excluded.has(event.attemptId)) &&
+      (event.activityState === undefined || event.activityState === "running-block"))));
+  return (block: Data) => starts.filter(event =>
+    event.scenarioId === block.scenarioId && event.blockNumber === block.blockNumber).length;
+}

@@ -21,6 +21,8 @@ export interface HeadBehaviorFeatures {
 }
 
 export interface TrunkBehaviorFeatures {
+  shoulderTiltDeg?: number | null;
+  trunkTiltDeg?: number | null;
   leanX: number | null;
   leanY: number | null;
   movementMagnitude: number | null;
@@ -85,7 +87,7 @@ export interface ActivityContext {
 }
 
 export interface BehaviorSample {
-  measurementVersion?: "camera-quality-v2";
+  measurementVersion?: "camera-quality-v2" | "camera-quality-v3";
   attemptId?: string;
   vision?: VisionMetrics;
   trunkSource?: "body-camera" | "upper-camera";

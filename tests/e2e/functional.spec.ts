@@ -8,6 +8,7 @@ async function singleCameraSetup(page: Page): Promise<void> {
     const state = window as any;
     state.cameraOnlyInitializations = [];
     state.cameraOnlyModes = [];
+    state.evaluationFrames = new Set<number>();
     const canvas = document.createElement("canvas");
     canvas.width = 640; canvas.height = 480;
     canvas.getContext("2d")!.fillRect(0, 0, 640, 480);
@@ -40,10 +41,13 @@ async function singleCameraSetup(page: Page): Promise<void> {
         let response: any = { id: request.id, type: "ready" };
         if (request.type === "analyze") {
           state.cameraOnlyModes.push(request.mode);
+          if (request.mode === "upper-staggered" && request.image) {
+            state.evaluationFrames.add(request.currentTime);
+          }
           response = { id: request.id, type: "frame", diagnostics: {}, frame: {
             timestampMs: request.timestampMs, headOrientation: { yaw: 0, pitch: 0, roll: 0 },
             faceLandmarks: [], faceDetected: true, faceUpdated: true,
-            poseLandmarks: Array.from({ length: 33 }, () => ({ x: 0.5, y: 0.5, z: 0, visibility: 1 })),
+            poseLandmarks: Array.from({ length: 33 }, (_,i) => ({ x: 0.5, y: i===23 ? 1.2 : 0.5, z: 0, visibility: 1 })),
             poseUpdated: true, poseQuality: "good", quality: "good"
           } };
         }
@@ -68,6 +72,44 @@ test.beforeEach(async ({ page }) => {
   await expect(page.locator("#output")).toHaveText("ready");
 });
 
+test("CAM1 con Worker y modelos reales sobre video sintético", async ({ page }) => {
+  test.skip(process.env.TEST_MEDIAPIPE !== "1", "Requiere descargar los modelos de MediaPipe");
+  test.setTimeout(120000);
+  const frames = await page.evaluate(async () => {
+    const managerPath = "/src/analysis/mediapipe/MediaPipeManager.ts";
+    const configPath = "/src/analysis/config/AnalysisConfig.ts";
+    const { MediaPipeManager } = await import(managerPath);
+    const { ANALYSIS_CONFIG } = await import(configPath);
+    const manager = new MediaPipeManager(ANALYSIS_CONFIG);
+    const canvas = document.createElement("canvas");
+    const video = document.createElement("video");
+    const stream = canvas.captureStream(24);
+    video.muted = true;
+    video.srcObject = stream;
+    const draw = setInterval(() => canvas.getContext("2d")!.fillRect(0, 0, 300, 150), 40);
+    try {
+      await video.play();
+      await manager.initialize();
+      await manager.analyzeUpperBody(video, performance.now());
+      manager.resetUpperBodyAnalysis();
+      const updates = [];
+      for (let i = 0; i < 6; i++) {
+        await new Promise(resolve => video.requestVideoFrameCallback(resolve));
+        const frame = await manager.analyzeUpperBodyStaggered(video, performance.now());
+        updates.push([frame.faceUpdated, frame.poseUpdated]);
+      }
+      return { execution: manager.getPerformanceDiagnostics().execution, updates };
+    } finally {
+      clearInterval(draw);
+      stream.getTracks().forEach(track => track.stop());
+      manager.dispose();
+    }
+  });
+  expect(frames.execution).toBe("worker");
+  expect(frames.updates.filter(([face]) => face)).toHaveLength(3);
+  expect(frames.updates.filter(([, pose]) => pose)).toHaveLength(3);
+});
+
 test("CAM1 sola: muestra carga, comprueba encuadre, calibra y permite continuar", async ({ page }) => {
   await singleCameraSetup(page);
   await expect(page.locator("#testAnalysisCameras")).toBeDisabled();
@@ -81,6 +123,8 @@ test("CAM1 sola: muestra carga, comprueba encuadre, calibra y permite continuar"
   await page.locator("#testAnalysisCameras").click();
   await expect(page.locator("#analysisSetupMessage")).toContainText("Encuadre comprobado");
   await expect(page.locator("#fullCameraStatus")).toContainText("No utilizada");
+  await expect(page.locator("#hipCheck")).toBeVisible();
+  await expect(page.locator("#hipCheck")).toContainText("medición parcial");
   await expect(page.locator("#calibrateAnalysis")).toBeEnabled();
   await page.locator("#calibrateAnalysis").click();
   await expect(page.locator("#continueToScenarios")).toBeEnabled({ timeout: 10000 });
@@ -88,6 +132,34 @@ test("CAM1 sola: muestra carga, comprueba encuadre, calibra y permite continuar"
   await expect(page.locator("#calibrationProgress")).toHaveAccessibleName("Progreso de calibración");
   await page.locator("#continueToScenarios").click();
   expect(await page.evaluate(() => (window as any).cameraOnlyContinued)).toBe(true);
+  await page.evaluate(() => {
+    const state = window as any;
+    state.evaluationFrames.clear();
+    state.sink = state.cameraOnlyController.setActiveScenario("classroom","go-no-go","demo");
+    state.sink.onStateChange("instructions");
+  });
+  await page.waitForTimeout(500);
+  expect(await page.evaluate(() => (window as any).evaluationFrames.size)).toBe(0);
+  await page.evaluate(() => (window as any).sink.onStateChange("practice"));
+  await expect.poll(() => page.evaluate(() => (window as any).evaluationFrames.size),
+    { timeout: 5000 }).toBeGreaterThan(12);
+  const beforePause = await page.evaluate(() => {
+    const state = window as any;
+    state.cameraOnlyController.cameraManager.getVideoElement("upper-body").pause();
+    return state.evaluationFrames.size;
+  });
+  await expect.poll(() => page.evaluate(() => (window as any).evaluationFrames.size),
+    { timeout: 5000 }).toBeGreaterThan(beforePause + 12);
+  const stopped = await page.evaluate(() => {
+    const state = window as any;
+    state.cameraOnlyController.interruptActivity("exit-requested");
+    state.sink.onStateChange("running-block");
+    return state.evaluationFrames.size;
+  });
+  await page.waitForTimeout(500);
+  expect(await page.evaluate(() => (window as any).evaluationFrames.size)).toBe(stopped);
+  await page.evaluate(() => (window as any).cameraOnlyController.setActiveScenario("interactive-museum","visual-discrimination","next").onStateChange("running-block"));
+  await expect.poll(() => page.evaluate(() => (window as any).evaluationFrames.size)).toBeGreaterThan(stopped);
   const probe = await page.evaluate(() => {
     const state = window as any;
     const result = { modes: state.cameraOnlyModes,
@@ -389,6 +461,10 @@ test("PF-11: resultado pendiente sobrevive a API caída y se guarda al reintenta
     id,
   );
   expect(detail.session.activityResults).toHaveLength(1);
+  expect(detail.session.provisional).toBe(true);
+  expect(detail.session.status).toBe("active");
+  expect(detail.session.summary.evaluationOnly.sampleCount).toBeGreaterThanOrEqual(0);
+  await expect(page.locator(".resultsDashboard")).toContainText("Resultados parciales");
   await page.evaluate(() => (window as any).testHarness.disposePendingResult());
 });
 

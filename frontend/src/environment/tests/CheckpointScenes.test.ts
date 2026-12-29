@@ -21,7 +21,12 @@ vi.mock('../../ui/ExplorationPreferences',()=>({getExplorationSoundEnabled:()=>f
 vi.mock('../../ui/ExplorationQuality',()=>({getExplorationQuality:()=> 'balanced',saveExplorationQuality(){}}));
 vi.mock('../ExplorationAccents',()=>({createExplorationAccents:()=>[]}));
 vi.mock('../ExplorationVisuals',()=>({ExplorationVisuals:class {dispose(){}}}));
-vi.mock('../../guides/VirtualGuideManager',()=>({VirtualGuideManager:class {isOpen=false;dispose(){}open(){}setQuality(){}}}));
+vi.mock('../../guides/VirtualGuideManager',()=>({VirtualGuideManager:class {isOpen=false;
+  readonly options:any;
+  constructor(_scene:any,options:any){this.options=options;}
+  dispose(){}
+  open(){if(this.isOpen)return;this.isOpen=true;this.options.beforeOpen();state.checkpoints[0].completeGuide=this.options.onComplete;}
+  setQuality(){}}}));
 vi.mock('../../scenes/SceneVisuals',()=>({configureSceneAntialiasing(){}}));
 vi.mock('../../audio/AudioManager',()=>({AudioManager:class {initialize(){return Promise.resolve();}setEnabled(){}dispose(){}stopAmbientAudio(){}startAmbientAudio(){}}}));
 vi.mock('../../characters/CharacterManager',()=>({CharacterManager:class {initialize(){return Promise.resolve();}setMode(){}dispose(){}}}));
@@ -65,7 +70,11 @@ describe('three scene checkpoint integrations (isolated renderer and browser ser
    const scene=controller.create();expect(state.starts).toEqual([]);
    const p=CHECKPOINT_POSITIONS[theme];scene.activeCamera!.position.set(p[0],1.52,p[2]);
    const checkpoint=state.checkpoints[0];expect(checkpoint.enabled()).toBe(true);
-   checkpoint.enter();checkpoint.enter();await vi.waitFor(()=>expect(state.starts).toEqual([theme]));
+   checkpoint.enter();checkpoint.enter();
+   expect(state.starts).toEqual([]);
+   expect(checkpoint.enabled()).toBe(false);
+   checkpoint.completeGuide();
+   await vi.waitFor(()=>expect(state.starts).toEqual([theme]));
    expect(checkpoint.active).toBe(false);
    const event={code:'Escape',repeat:false,preventDefault:vi.fn(),stopImmediatePropagation:vi.fn()};
    for(const fn of [...state.listeners.get('keydown')!])fn(event);

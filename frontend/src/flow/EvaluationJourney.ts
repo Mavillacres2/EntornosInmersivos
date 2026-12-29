@@ -31,6 +31,8 @@ export class EvaluationJourney {
     private menu: HTMLElement | null = null;
     private navigation: HTMLButtonElement | null = null;
     private confirmation: HTMLElement | null = null;
+    private exitIntent: "menu" | "explore" | null = null;
+    private exitTimer?: number;
     private closing: Promise<void> | null = null;
     private disposed = false;
     private message = 'Elige una aventura. Primero vas a practicar.';
@@ -86,8 +88,7 @@ export class EvaluationJourney {
         const current = () => !this.disposed && this.flow.matches(id, attemptId) && !produced;
         const telemetry: ActivityTelemetrySink = {
             onExploreAgain: position => {
-                if (!current()) return;
-                // Stop the current attempt before rebuilding exploration; late callbacks cannot save it.
+                if (!current() || !this.confirmExit("explore")) return;
                 this.analysis.interruptActivity('checkpoint-exit');
                 if (!this.flow.interrupt()) return;
                 this.cleanupScenario();
@@ -152,8 +153,37 @@ export class EvaluationJourney {
             this.showMenu();
         }
     }
+    private clearExitIntent(): void {
+        window.clearTimeout(this.exitTimer);
+        this.exitIntent = null;
+        if (this.navigation) {
+            this.navigation.textContent = "← Volver al menú";
+            this.navigation.setAttribute("aria-label", "Volver al menú de actividades");
+            this.navigation.removeAttribute("data-warning");
+        }
+    }
+
+    private confirmExit(target: "menu" | "explore"): boolean {
+        if (this.exitIntent === target) {
+            this.clearExitIntent();
+            return true;
+        }
+        this.clearExitIntent();
+        this.exitIntent = target;
+        const warning = target === "menu" ? "Pulsa de nuevo para salir" : "Pulsa Esc otra vez para salir";
+        if (this.navigation) {
+            this.navigation.dataset.warning = "true";
+            this.navigation.textContent = warning + " · Se perderá este intento";
+            this.navigation.setAttribute("aria-label", this.navigation.textContent);
+            this.navigation.blur();
+            this.canvas.focus();
+        }
+        this.exitTimer = window.setTimeout(() => this.clearExitIntent(), 4000);
+        return false;
+    }
+
     requestExit(): void {
-        if (this.confirmation || !this.scenario)
+        if (this.confirmation || !this.scenario || !this.confirmExit("menu"))
             return;
         const previous = this.flow.state;
         const stopped = this.flow.interrupt();
@@ -164,7 +194,7 @@ export class EvaluationJourney {
         this.cleanupScenario();
         this.confirmation = document.createElement('div');
         this.confirmation.className = 'flowShade';
-        this.confirmation.innerHTML = `<section class="flowDialog" role="dialog" aria-modal="true" aria-labelledby="exitTitle"><h2 id="exitTitle">¿Quieres volver al menú?</h2><p>Esta actividad todavía no ha terminado.</p><p>${previous === 'ACTIVITY_EVALUATION' || previous === 'ACTIVITY_PRACTICE' ? 'La partida se detuvo. Para seguir jugando, comenzaremos esta aventura de nuevo.' : 'Puedes volver al menú o empezar esta aventura de nuevo.'}</p><button type="button" data-exit="restart">Empezar de nuevo</button><button type="button" data-exit="menu">Volver al menú</button></section>`;
+        this.confirmation.innerHTML = `<section class="flowDialog" role="dialog" aria-modal="true" aria-labelledby="exitTitle"><h2 id="exitTitle">¿Qué quieres hacer ahora?</h2><p>Esta actividad todavía no ha terminado.</p><p>${previous === 'ACTIVITY_EVALUATION' || previous === 'ACTIVITY_PRACTICE' ? 'La partida se detuvo. Para seguir jugando, comenzaremos esta aventura de nuevo.' : 'Puedes volver al menú o empezar esta aventura de nuevo.'}</p><button type="button" data-exit="restart">Empezar de nuevo</button><button type="button" data-exit="menu">Volver al menú</button></section>`;
         const close = () => { this.confirmation?.remove(); this.confirmation = null; this.flow.menu(); };
         this.confirmation.querySelector('[data-exit=restart]')!.addEventListener('click', () => { close(); this.startActivity(stopped.id); });
         this.confirmation.querySelector('[data-exit=menu]')!.addEventListener('click', () => { close(); this.message = 'Puedes elegir otra aventura o volver a intentarlo.'; this.showMenu(); void this.analysis.flushPending(); });
@@ -184,7 +214,7 @@ export class EvaluationJourney {
         document.body.append(this.confirmation);
         (this.confirmation.querySelector('[data-exit=restart]') as HTMLElement).focus();
     }
-    private cleanupScenario(): void { this.setScene(null); this.scenario?.dispose(); this.scenario = null; this.navigation?.remove(); this.navigation = null; delete document.body.dataset.activityActive; }
+    private cleanupScenario(): void { this.clearExitIntent(); this.setScene(null); this.scenario?.dispose(); this.scenario = null; this.navigation?.remove(); this.navigation = null; delete document.body.dataset.activityActive; }
     private showHost(message: 'welcome' | 'farewell'): void {
         if (this.host || this.scenario || this.disposed)
             return;

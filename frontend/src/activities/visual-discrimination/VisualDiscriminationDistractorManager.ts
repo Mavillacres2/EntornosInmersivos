@@ -93,8 +93,8 @@ export class VisualDiscriminationDistractorManager {
     }
 
     this.activeEvent = {
-      distractorActive: true,
-      distractorType: trial.blockType,
+      distractorActive: false,
+      distractorType: "none",
       distractorId: null,
       plannedOnsetOffsetMs: trial.plannedDistractorOnsetMs,
       actualOnsetOffsetMs: null,
@@ -105,7 +105,7 @@ export class VisualDiscriminationDistractorManager {
       if (trial.blockType !== "none") {
         this.triggerDistractor(trial.blockType, stimulusOnsetMs);
       }
-    }, trial.plannedDistractorOnsetMs);
+    }, Math.max(0, stimulusOnsetMs + trial.plannedDistractorOnsetMs - performance.now()));
 
     return this.activeEvent;
   }
@@ -124,6 +124,7 @@ export class VisualDiscriminationDistractorManager {
   }
 
   cancelTrialDistractor(): void {
+    this.audioManager?.resetTaskAudio();
     this.clearOnsetTimeout();
     this.clearVisuals();
     this.activeEvent = null;
@@ -142,81 +143,34 @@ export class VisualDiscriminationDistractorManager {
     }
   }
 
-  private triggerDistractor(blockType: Exclude<BlockType, "none">, stimulusOnsetMs: number): void {
-    if (!this.activeEvent) {
+  private triggerDistractor(type: Exclude<BlockType, "none">, stimulusOnsetMs: number): void {
+    const event = this.activeEvent;
+    if (!event) return;
+    if (type === "auditory") {
+      if (this.audioManager?.tryStartCue({id:"distantConversation", position:this.anchors.backVisitorAnchor.position, volume:0.55})) {
+        this.updateActiveEvent("distantConversation", "auditory", stimulusOnsetMs, 660);
+      }
       return;
     }
 
-    const actualOnset = performance.now() - stimulusOnsetMs;
-
-    if (blockType === "visual") {
-      this.triggerVisual("sideScreenGlow", actualOnset, 900);
-      return;
-    }
-
-    if (blockType === "auditory") {
-      this.triggerAuditory("distantConversation", actualOnset, 850);
-      return;
-    }
-
-    this.triggerCombined("softRobotPass", actualOnset, 1200);
-  }
-
-  private triggerVisual(
-    id: string,
-    actualOnsetOffsetMs: number,
-    durationMs: number
-  ): void {
-    const anchor = this.anchors.leftExhibitAnchor;
-
-    this.spawnMovingCue(
-      id,
-      anchor.position.add(new Vector3(-0.9, 0.15, 0)),
-      anchor.position.add(new Vector3(0.9, 0.15, 0)),
-      new Color3(0.28, 0.66, 0.72),
-      durationMs,
-      0.24
-    );
-    this.updateActiveEvent(id, actualOnsetOffsetMs, durationMs);
-  }
-
-  private triggerAuditory(
-    id: string,
-    actualOnsetOffsetMs: number,
-    durationMs: number
-  ): void {
-    this.audioManager?.playSpatialSound({
-      id,
-      position: this.anchors.backVisitorAnchor.position,
-      durationMs,
-      volume: 0.55
+    const combined = type === "combined";
+    if (combined && !this.audioManager?.canStartCue()) return;
+    const id = combined ? "softRobotPass" : "sideScreenGlow";
+    const center = combined ? this.anchors.robotPathAnchor.position : this.anchors.leftExhibitAnchor.position;
+    const offset = new Vector3(combined ? 1.2 : 0.9, 0, 0);
+    const durationMs = combined ? 1200 : 900;
+    const visual = this.spawnMovingCue(id, center.subtract(offset), center.add(offset),
+      combined ? new Color3(0.62, 0.68, 0.58) : new Color3(0.28, 0.66, 0.72),
+      durationMs, combined ? 0.3 : 0.24);
+    visual.mesh.onAfterRenderObservable.addOnce(() => {
+      if (event !== this.activeEvent) return;
+      visual.startedAt = performance.now();
+      if (combined && !this.audioManager?.tryStartCue({id:"robotMotor", position:center, volume:0.5})) {
+        this.clearVisuals();
+        return;
+      }
+      this.updateActiveEvent(id, combined ? "combined" : "visual", stimulusOnsetMs, durationMs);
     });
-    this.updateActiveEvent(id, actualOnsetOffsetMs, durationMs);
-  }
-
-  private triggerCombined(
-    id: string,
-    actualOnsetOffsetMs: number,
-    durationMs: number
-  ): void {
-    const start = this.anchors.robotPathAnchor.position.add(new Vector3(-1.2, 0, 0));
-    const end = this.anchors.robotPathAnchor.position.add(new Vector3(1.2, 0, 0));
-
-    this.spawnMovingCue(
-      id,
-      start,
-      end,
-      new Color3(0.62, 0.68, 0.58),
-      durationMs,
-      0.3
-    );
-    this.audioManager?.playSpatialSound({
-      id: "robotMotor",
-      position: this.anchors.robotPathAnchor.position,
-      durationMs,
-      volume: 0.5
-    });
-    this.updateActiveEvent(id, actualOnsetOffsetMs, durationMs);
   }
 
   private spawnMovingCue(
@@ -226,7 +180,7 @@ export class VisualDiscriminationDistractorManager {
     color: Color3,
     durationMs: number,
     scale: number
-  ): void {
+  ): ActiveVisual {
     const material = new StandardMaterial(`${id}MuseumDistractorMaterial`, this.scene);
     const mesh = MeshBuilder.CreateSphere(
       `${id}MuseumDistractor`,
@@ -249,16 +203,18 @@ export class VisualDiscriminationDistractorManager {
       dynamic: true,
       role: "visual-discrimination-distractor"
     };
-    this.activeVisuals.push({
+    const visual: ActiveVisual = {
       id,
       mesh,
       material,
-      startedAt: performance.now(),
+      startedAt: Infinity,
       durationMs,
       startPosition,
       endPosition
-    });
+    };
+    this.activeVisuals.push(visual);
     this.ensureVisualObserver();
+    return visual;
   }
 
   private ensureVisualObserver(): void {
@@ -276,6 +232,7 @@ export class VisualDiscriminationDistractorManager {
 
     for (let index = this.activeVisuals.length - 1; index >= 0; index -= 1) {
       const visual = this.activeVisuals[index];
+      if (!Number.isFinite(visual.startedAt)) continue;
       const progress = Math.min(1, (now - visual.startedAt) / visual.durationMs);
 
       if (progress >= 1) {
@@ -297,21 +254,24 @@ export class VisualDiscriminationDistractorManager {
 
   private updateActiveEvent(
     distractorId: string,
-    actualOnsetOffsetMs: number,
+    type: Exclude<BlockType, "none">,
+    stimulusOnsetMs: number,
     durationMs: number
   ): void {
     if (!this.activeEvent) {
       return;
     }
 
-    this.activeEvent.distractorId = distractorId;
-    this.activeEvent.actualOnsetOffsetMs = actualOnsetOffsetMs;
-    this.activeEvent.durationMs = durationMs;
     const startedAt = performance.now();
+    this.activeEvent.distractorActive = true;
+    this.activeEvent.distractorType = type;
+    this.activeEvent.distractorId = distractorId;
+    this.activeEvent.actualOnsetOffsetMs = startedAt - stimulusOnsetMs;
+    this.activeEvent.durationMs = durationMs;
 
     this.onDistractorEvent?.({
       distractorId,
-      type: this.activeEvent.distractorType as Exclude<BlockType, "none">,
+      type,
       startedAt,
       endedAt: startedAt + durationMs
     });

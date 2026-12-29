@@ -19,7 +19,9 @@ public sealed class NarrationRecorder : IDisposable {
         Visemes.Clear(); Words.Clear();
         var prompt = new PromptBuilder(new CultureInfo(locale));
         foreach (string sentence in Regex.Split(text, @"(?<=[.!?])\s+")) {
-            prompt.AppendText(sentence);
+            if (sentence.StartsWith("¡")) prompt.AppendText(sentence, PromptEmphasis.Moderate);
+            else if (sentence.StartsWith("¿")) prompt.AppendText(sentence, PromptRate.Medium);
+            else prompt.AppendText(sentence);
             prompt.AppendBreak(TimeSpan.FromMilliseconds(sentencePauseMs));
         }
         // Explicit format keeps SAPI timing and the WAV sample clock in the same units.

@@ -24,3 +24,16 @@ test('a stored result from an interrupted attempt cannot close the evaluation', 
     const repository = { sessionExists: async () => true, getSession: async () => ({ activityResults: results }), getSamplesForSummary: async () => [], getEventsForSummary: async () => [{ type: 'ACTIVITY_INTERRUPTED', attemptId: results[0]!.attemptId }] } as unknown as AnalysisRepository;
     await assert.rejects(() => new AnalysisService(repository).finishSession(sessionId, payload), /interrumpido/);
 });
+
+
+test("consultar una sesión activa calcula el resumen sin guardarlo ni cerrarla", async () => {
+  const repository = {
+    getSession: async () => ({status:"active", summary:null, activityResults:results.slice(0,1)}),
+    getSamplesForSummary: async () => [],
+    getEventsForSummary: async () => []
+  } as unknown as AnalysisRepository;
+  const detail = await new AnalysisService(repository).getSession(sessionId);
+  assert.equal(detail.status, "active");
+  assert.equal(detail.provisional, true);
+  assert.equal(detail.summary.evaluationOnly.sampleCount, 0);
+});

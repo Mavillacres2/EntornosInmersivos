@@ -8,6 +8,22 @@ import { poseDistance } from "../features/FeatureMath";
 import type { LandmarkPoint } from "../types/AnalysisTypes";
 
 describe("feature extractors", () => {
+  it("separa la horizontal de hombros del eje de tronco y corrige la proporción de imagen", () => {
+    const pose = createPose(0.3, 0);
+    const extractor = new TrunkFeatureExtractor(0.55, 0.12);
+    for (const [id,x,y] of [[11,.4,.2],[12,.6,.2],[23,.2,.6],[24,.4,.6]] as const) {
+      Object.assign(pose[id]!, {x,y,visibility:1});
+    }
+    const read = () => extractor.extract(pose, 100, "good", 2).features;
+    expect(read().trunkTiltDeg).toBeCloseTo(45);
+    expect(read().shoulderTiltDeg).toBe(0);
+    pose[23]!.visibility = .1;
+    pose[12]!.y = .6;
+    expect(read().trunkTiltDeg).toBeNull();
+    expect(read().shoulderTiltDeg).toBeCloseTo(45);
+    pose[12]!.visibility = .1;
+    expect(read().shoulderTiltDeg).toBeNull();
+  });
   it("descarta articulaciones fuera de la imagen aunque su visibilidad sea alta", () => {
     const extractor = new FullBodyFeatureExtractor(0.55, 0.5);
     const pose = createPose(0.2, 0);

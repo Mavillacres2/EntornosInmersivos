@@ -128,8 +128,8 @@ export class VisualDiscriminationScene {
     this.guide = new VirtualGuideManager(scene, {
       theme: 'museum', quality: getExplorationQuality(),
       beforeOpen: () => { this.cameraManager?.disablePointerLock(); this.audioManager?.stopAmbientAudio(); },
-      onClose: () => {}, onMenu: this.onReturnToMenu,
-      onComplete: () => { this.startMuseumAudio(); void this.beginEvaluationFlow(); }
+      onClose: () => this.checkpoint?.requireExit(), onMenu: this.onReturnToMenu,
+      onComplete: () => { void this.beginEvaluationFlow(); }
     });
 
     this.startVisualDiscriminationActivity = () => {
@@ -165,7 +165,7 @@ export class VisualDiscriminationScene {
 
     this.checkpoint = new ActivityCheckpoint(scene, CHECKPOINT_POSITIONS.museum,
       () => !this.evaluationStarted && !this.guide?.isOpen,
-      () => { void this.beginEvaluationFlow(); });
+      () => this.guide?.open());
     document.addEventListener('keydown', this.escapeActivity, true);
     return scene;
   }
@@ -288,6 +288,8 @@ export class VisualDiscriminationScene {
     this.returnPosition = position ? [position.x, position.y, position.z] : null;
     this.checkpoint?.setActive(false);
     this.evaluationStarted = true;
+    scene.metadata = { ...scene.metadata, assessmentActive: true };
+    this.audioManager?.stopAmbientAudio();
     this.guide?.dispose(); this.guide = null;
     this.explorationVisuals?.dispose(); this.explorationVisuals = null;
     this.setExplorationPanelBusy();
@@ -405,23 +407,24 @@ export class VisualDiscriminationScene {
   }
 
   private startMuseumAudio(): void {
-    if (this.guide?.isOpen) return;
+    if (this.evaluationStarted || this.guide?.isOpen) return;
     if (!this.museumAudioEnabled) {
       return;
     }
 
     this.audioManager?.setEnabled(true);
-    this.audioManager?.startAmbientAudio();
+    this.audioManager?.startAmbientAudio([{ id: "museumGallery", assetPath: "/assets/audio/ambient/museum-gallery.wav" }]);
     this.updateAudioToggleUi();
   }
 
   private toggleMuseumAudio(): void {
+    if (this.evaluationStarted || this.guide?.isOpen) return;
     this.museumAudioEnabled = !this.museumAudioEnabled;
     saveExplorationSoundEnabled(this.museumAudioEnabled);
     this.audioManager?.setEnabled(this.museumAudioEnabled);
 
     if (this.museumAudioEnabled) {
-      this.audioManager?.startAmbientAudio();
+      this.audioManager?.startAmbientAudio([{ id: "museumGallery", assetPath: "/assets/audio/ambient/museum-gallery.wav" }]);
     }
 
     this.updateAudioToggleUi();

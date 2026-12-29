@@ -59,12 +59,12 @@ function createActivity(goProbability: number, fullSession = false) {
   Object.assign(activity, { renderPanel: () => harness.visuals.setPhase(harness.state) });
   activities.push(activity);
   metrics.startSession(config.blocks);
-  return { activity, harness, scene, metrics, config, telemetry };
+  return { activity, harness, scene, metrics, config, telemetry, distractors };
 }
 
 describe("Go/No-Go presentation preserves the existing protocol", () => {
   it.each([1, 0])("records one response and the original RT before animating, goProbability=%s", goProbability => {
-    const { harness, metrics, config, telemetry } = createActivity(goProbability);
+    const { harness, metrics, config, telemetry, distractors } = createActivity(goProbability);
     const collect = vi.spyOn(harness.visuals, "collect");
     harness.startBlock(0);
     const target = harness.stimulus!;
@@ -75,6 +75,8 @@ describe("Go/No-Go presentation preserves the existing protocol", () => {
     harness.registerStudentResponse("keyboard");
     const result = metrics.getSessionResults()!;
     expect(result.totalTrials).toBe(1);
+    expect(distractors.playStimulusCue).not.toHaveBeenCalled();
+    expect(distractors.playResponseCue).not.toHaveBeenCalled();
     expect(result.trials[0].reactionTimeMs).toBe(137);
     expect(result.trials[0].stimulusEndedAt - result.trials[0].stimulusStartedAt).toBe(137);
     expect(result.trials[0].commissionError).toBe(goProbability === 0);
@@ -126,11 +128,11 @@ describe("Go/No-Go presentation preserves the existing protocol", () => {
     expect(telemetry.onActivityResult).toHaveBeenCalledOnce();
   });
 
-  it('runs four exact 45 second blocks with 12 second rests and unchanged response windows', () => {
+  it('runs four exact 45 second blocks with 10 second rests and unchanged response windows', () => {
     const { harness, config, telemetry, metrics } = createActivity(1, true);
     expect(config.practiceTrials).toBe(8);
     expect(config.blocks.map(block => block.durationMs)).toEqual([45000,45000,45000,45000]);
-    expect(config.restDurationMs).toBe(12000);
+    expect(config.restDurationMs).toBe(10000);
     expect(config.stimulusDurationMs).toBe(1200);
     expect(config.interStimulusIntervalMs).toBe(800);
     harness.startBlock(0);
@@ -138,14 +140,14 @@ describe("Go/No-Go presentation preserves the existing protocol", () => {
       vi.advanceTimersByTime(44999); expect(harness.state).toBe('running-block');
       vi.advanceTimersByTime(1); expect(harness.state).toBe(block===3?'finished':'resting');
       if(block<3) {
-        vi.advanceTimersByTime(11999); expect(harness.state).toBe('resting');
+        vi.advanceTimersByTime(9999); expect(harness.state).toBe('resting');
         vi.advanceTimersByTime(1); expect(harness.state).toBe('running-block');
       }
     }
     expect(telemetry.onBlockStart).toHaveBeenCalledTimes(4);
     expect(telemetry.onActivityResult).toHaveBeenCalledOnce();
     const result=metrics.getSessionResults()!;
-    expect(result.totalDurationMs).toBe(180000+3*12000);
+    expect(result.totalDurationMs).toBe(180000+3*10000);
     expect(result.trials.every(trial=>trial.stimulusEndedAt-trial.stimulusStartedAt===1200)).toBe(true);
   });
 });

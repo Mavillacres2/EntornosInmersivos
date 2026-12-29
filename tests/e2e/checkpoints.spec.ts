@@ -31,6 +31,10 @@ for (const scenario of ["classroom", "space-station", "interactive-museum"])
       expect((await snapshot()).checkpoint).toBe(true);
       expect((await snapshot()).active).toBe(false);
       await page.evaluate(() => (window as any).sceneTest.move(true));
+      for (let i=0; i<2; i++) {
+        await page.locator('.guideOverlay [data-action="written"]').click({timeout:30000});
+        await page.locator('.guideOverlay [data-action="next"]').click();
+      }
       await expect
         .poll(async () => (await snapshot()).ready, { timeout: 60000 })
         .toBe(true);
@@ -57,6 +61,9 @@ for (const scenario of ["classroom", "space-station", "interactive-museum"])
       }
       const firstGeneration = (await snapshot()).generation;
       await page.keyboard.press("Escape");
+      await expect(page.locator('.activityExit')).toHaveAttribute('data-warning','true');
+      expect((await snapshot()).active).toBe(true);
+      await page.keyboard.press("Escape");
       await expectExploration(firstGeneration + 1);
       const outsideFrame = await page.evaluate(() => (window as any).sceneTest.move(false));
       // Observe a real frame outside the trigger volume; a fixed sleep does not
@@ -64,6 +71,10 @@ for (const scenario of ["classroom", "space-station", "interactive-museum"])
       await expect.poll(async () => (await snapshot()).renderedFrames, { timeout: 30000 })
         .toBeGreaterThan(outsideFrame);
       await page.evaluate(() => (window as any).sceneTest.move(true));
+      for (let i=0; i<2; i++) {
+        await page.locator('.guideOverlay [data-action="written"]').click({timeout:30000});
+        await page.locator('.guideOverlay [data-action="next"]').click();
+      }
       await expect
         .poll(async () => (await snapshot()).ready, { timeout: 60000 })
         .toBe(true);
@@ -73,6 +84,9 @@ for (const scenario of ["classroom", "space-station", "interactive-museum"])
           (e: any) => e.reason === "checkpoint-exit",
         ),
       ).toBe(true);
+      await page.keyboard.press("Escape");
+      await expect(page.locator('.activityExit')).toHaveAttribute('data-warning','true');
+      expect((await snapshot()).active).toBe(true);
       await page.keyboard.press("Escape");
       await expectExploration(firstGeneration + 2);
       expect((await snapshot()).events.filter((event: { reason?: string }) => event.reason === "checkpoint-exit"))
