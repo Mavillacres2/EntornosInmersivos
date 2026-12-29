@@ -1,3 +1,4 @@
+import { ROUND_REST_MS } from './RoundRest';
 export type CPTBlockCondition =
   | "baseline"
   | "visual"
@@ -123,7 +124,7 @@ export const DEFAULT_CPT_SESSION_CONFIG: CPTSessionConfig = {
   ],
   practiceTrials: 8,
   countdownSeconds: 3,
-  restDurationMs: 12_000,
+  restDurationMs: ROUND_REST_MS,
   stimulusDurationMs: 1000,
   interStimulusIntervalMs: 800,
   blocks: [

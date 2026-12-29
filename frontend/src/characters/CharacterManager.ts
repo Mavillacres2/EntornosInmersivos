@@ -158,6 +158,7 @@ export class CharacterManager {
 
   setCondition(condition: BlockCondition): void {
     this.activeCondition = condition;
+    if (this.mode === "evaluation") { this.stopAllActions(); return; }
 
     this.characters.forEach((character) => {
       if (condition === "baseline" || condition === "auditory") {
@@ -375,6 +376,7 @@ export class CharacterManager {
   }
 
   playAction(characterId: string, action: CharacterAction): CharacterEvent | null {
+    if (this.mode === "evaluation" && (this.activeCondition === "baseline" || this.activeCondition === "auditory")) return null;
     const character = this.characters.get(characterId);
 
     if (!character) {
@@ -1176,7 +1178,8 @@ export class CharacterManager {
     this.idleObserver = this.scene.onBeforeRenderObservable.add(() => {
       const now = performance.now();
       const seconds = now / 1000;
-      const intensity = this.getIdleIntensity();
+      if (this.mode === "evaluation") return;
+      const intensity = 0.7;
 
       this.characters.forEach((character) => {
         if (this.isStaticTeacher(character)) {
@@ -1454,6 +1457,7 @@ export class CharacterManager {
 
     animation.reset();
     animation.start(loop);
+    if (loop && this.mode === "evaluation") animation.pause();
     character.currentAnimation = animation;
     character.currentAnimationKey = state;
     this.debugLog(
@@ -2190,24 +2194,6 @@ export class CharacterManager {
       window.clearTimeout(timeoutId);
     });
     this.actionTimeouts.length = 0;
-  }
-
-  private getIdleIntensity(): number {
-    if (this.mode === "exploration") {
-      return 0.7;
-    }
-
-    switch (this.activeCondition) {
-      case "baseline":
-        return 0.22;
-
-      case "auditory":
-        return 0.3;
-
-      case "visual":
-      case "combined":
-        return 0.54;
-    }
   }
 
   private logCharacterInspection(character: ManagedCharacter): void {

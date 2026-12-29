@@ -179,3 +179,13 @@ test('login rejects an incorrect username even with the correct password',async 
  const response=await fetch(baseUrl+'/api/auth/login',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({username:'otro',password:testPassword})});
  assert.equal(response.status,401);
 });
+
+
+test("la revisión local exige autenticación y rechaza identificadores", async context => {
+  const {baseUrl} = await startTestApp(context,true);
+  const body = JSON.stringify({participantCode:"test",indicadores:[{tema:"demoras",cantidad:1,total:10}]});
+  const headers = {"Content-Type":"application/json"};
+  const url = baseUrl + "/api/review";
+  assert.equal((await fetch(url,{method:"POST",headers,body})).status,401);
+  assert.equal((await fetch(url,{method:"POST",headers:{...headers,Cookie:await login(baseUrl)},body})).status,400);
+});

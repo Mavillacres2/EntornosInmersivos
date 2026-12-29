@@ -73,9 +73,7 @@ export class CPTDistractorManager {
     "satelliteRadio",
     "doorMotion"
   ];
-  private readonly visualIntervalsMs = [3_800, 5_200, 4_600, 5_800];
-  private readonly auditoryIntervalsMs = [3_200, 4_400, 3_700, 5_000];
-  private readonly combinedIntervalsMs = [4_000, 5_200, 4_700];
+  private readonly cueIntervalsMs = [4_800, 5_600, 4_600];
   private readonly activeVisuals: ActiveVisualCue[] = [];
 
   private activeCondition: CPTBlockCondition = "baseline";
@@ -101,6 +99,7 @@ export class CPTDistractorManager {
 
   prepareAudio(): void {
     this.audioManager?.unlock();
+    this.audioManager?.prepareStationSounds();
   }
 
   playResponseCue(): void {
@@ -133,6 +132,7 @@ export class CPTDistractorManager {
   }
 
   disableAll(): void {
+    this.audioManager?.resetTaskAudio();
     this.stopVisualDistractors();
     this.stopAuditoryDistractors();
     this.stopCombinedDistractors();
@@ -154,7 +154,7 @@ export class CPTDistractorManager {
     this.visualEnabled = true;
     this.visualIndex = 0;
     this.ensureVisualObserver();
-    this.scheduleNextVisualCue(900);
+    this.scheduleNextVisualCue(1_200);
   }
 
   private stopVisualDistractors(): void {
@@ -177,7 +177,7 @@ export class CPTDistractorManager {
     this.auditoryEnabled = true;
     this.auditoryIndex = 0;
     this.prepareAudio();
-    this.scheduleNextAuditoryCue(1_100);
+    this.scheduleNextAuditoryCue(1_200);
   }
 
   private stopAuditoryDistractors(): void {
@@ -215,7 +215,7 @@ export class CPTDistractorManager {
       this.visualIndex += 1;
       this.triggerVisualCue(id);
       this.scheduleNextVisualCue(
-        this.visualIntervalsMs[this.visualIndex % this.visualIntervalsMs.length]
+        this.cueIntervalsMs[this.visualIndex % this.cueIntervalsMs.length]
       );
     }, delayMs);
   }
@@ -239,8 +239,8 @@ export class CPTDistractorManager {
       this.auditoryIndex += 1;
       this.triggerAuditoryCue(id);
       this.scheduleNextAuditoryCue(
-        this.auditoryIntervalsMs[
-          this.auditoryIndex % this.auditoryIntervalsMs.length
+        this.cueIntervalsMs[
+          this.auditoryIndex % this.cueIntervalsMs.length
         ]
       );
     }, delayMs);
@@ -265,19 +265,20 @@ export class CPTDistractorManager {
       this.combinedIndex += 1;
       this.triggerCombinedCue(id);
       this.scheduleNextCombinedCue(
-        this.combinedIntervalsMs[
-          this.combinedIndex % this.combinedIntervalsMs.length
+        this.cueIntervalsMs[
+          this.combinedIndex % this.cueIntervalsMs.length
         ]
       );
     }, delayMs);
   }
 
   private triggerVisualCue(id: string): void {
+    if (this.activeCondition !== "visual") return;
     switch (id) {
       case "satellitePass":
         if (this.visualEffects) {
           const startedAt = performance.now();
-          const durationMs = this.visualEffects.playSatellitePass(6_600);
+          const durationMs = this.visualEffects.playSatellitePass(4_000);
 
           this.emitEvent(
             id,
@@ -329,7 +330,7 @@ export class CPTDistractorManager {
       case "asteroidPass":
         if (this.visualEffects) {
           const startedAt = performance.now();
-          const durationMs = this.visualEffects.playAsteroidPass(5_600);
+          const durationMs = this.visualEffects.playAsteroidPass(4_000);
 
           this.emitEvent(
             id,
@@ -427,22 +428,24 @@ export class CPTDistractorManager {
   }
 
   private triggerAuditoryCue(id: SpaceAudioDistractorId): void {
+    if (this.activeCondition !== "auditory") return;
     const anchor = this.getAudioAnchor(id);
     const position = anchor.position.clone();
     const startedAt = performance.now();
     const durationMs = this.getAuditoryDurationMs(id);
 
-    this.audioManager?.playSpatialSound({
+    if (!this.audioManager?.tryStartCue({
       id,
       assetPath: AUDIO_ASSETS.space.distractors[id],
       position,
       durationMs,
       volume: 0.72
-    });
+    })) return;
     this.emitEvent(id, "auditory", startedAt, startedAt + durationMs, position);
   }
 
   private triggerCombinedCue(id: string): void {
+    if (this.activeCondition !== "combined" || !this.audioManager?.canStartCue()) return;
     switch (id) {
       case "panelBeep":
         if (this.visualEffects) {
@@ -462,7 +465,7 @@ export class CPTDistractorManager {
 
       case "satelliteRadio":
         if (this.visualEffects) {
-          this.visualEffects.playSatellitePass(6_600);
+          this.visualEffects.playSatellitePass(4_000);
         } else {
           this.spawnMovingCue(
             id,
@@ -523,13 +526,13 @@ export class CPTDistractorManager {
     const startedAt = performance.now();
     const position = anchor.position.clone();
 
-    this.audioManager?.playSpatialSound({
+    if (!this.audioManager?.tryStartCue({
       id: audioId,
       assetPath: AUDIO_ASSETS.space.distractors[audioId],
       position,
       durationMs,
       volume: 0.68
-    });
+    })) return;
     this.emitEvent(eventId, "combined", startedAt, startedAt + durationMs, position);
   }
 
@@ -571,7 +574,7 @@ export class CPTDistractorManager {
       startScale: scale,
       pulseOnly: false
     });
-    this.emitEvent(id, "visual", startedAt, startedAt + durationMs, startPosition);
+    if (this.activeCondition === "visual") this.emitEvent(id, "visual", startedAt, startedAt + durationMs, startPosition);
   }
 
   private spawnPulseCue(
@@ -610,7 +613,7 @@ export class CPTDistractorManager {
       startScale: scale,
       pulseOnly: true
     });
-    this.emitEvent(id, "visual", startedAt, startedAt + durationMs, position);
+    if (this.activeCondition === "visual") this.emitEvent(id, "visual", startedAt, startedAt + durationMs, position);
   }
 
   private ensureVisualObserver(): void {

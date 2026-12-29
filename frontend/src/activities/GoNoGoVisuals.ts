@@ -1,3 +1,4 @@
+import { drawRoundRest } from './RoundRest';
 import { Color3, MeshBuilder, StandardMaterial, TransformNode, Vector3 } from "@babylonjs/core";
 import type { Mesh, Observer, Scene } from "@babylonjs/core";
 import type { ActivityState, StimulusType } from "./GoNoGoTypes";
@@ -183,6 +184,7 @@ interface BoardCopy { title: string; lines: string[]; countdown: string | null }
 
 /** All decoration is drawn behind the unchanged 3D stimulus. */
 export function drawGoNoGoBoard(context: CanvasRenderingContext2D, width: number, height: number, copy: BoardCopy, state: ActivityState): void {
+  if (copy.title === "Descanso breve") return drawRoundRest(context,width,height,Number(copy.countdown));
   const ctx = context;
   const narrow = typeof window !== "undefined" && window.innerWidth < 760;
   ctx.save();

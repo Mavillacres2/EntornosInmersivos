@@ -9,8 +9,8 @@ export const DEFAULT_VISUAL_DISCRIMINATION_CONFIG: VisualDiscriminationConfig = 
   blockTypes: ["none", "visual", "auditory", "combined"],
   blockOrderStrategy: "latinSquare",
   distractorProbability: 0.35,
-  distractorOnsetMinMs: 200,
-  distractorOnsetMaxMs: 1200,
+  distractorOnsetMinMs: 100,
+  distractorOnsetMaxMs: 180,
   inputMode: "reticle-click",
   difficultyDistribution: {
     easy: 16,

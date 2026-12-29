@@ -38,6 +38,7 @@ export class EvaluationSetupView {
   private upperPreview: HTMLElement | null = null;
   private fullPreview: HTMLElement | null = null;
   private upperVideo: HTMLVideoElement | null = null;
+  private upperCapture: HTMLVideoElement | null = null;
   private fullVideo: HTMLVideoElement | null = null;
   private upperLandmarkCanvas: HTMLCanvasElement | null = null;
   private fullLandmarkCanvas: HTMLCanvasElement | null = null;
@@ -100,7 +101,7 @@ export class EvaluationSetupView {
           <button id="calibrateAnalysis" type="button" class="secondaryButton" disabled>4. Calibrar posición</button>
         </div>
 
-        <div class="setupHelp"><details><summary>¿Qué hace cada paso?</summary><p><strong>Conectar cámara:</strong> autoriza el video y permite elegir el dispositivo. CAM2 es opcional.</p><p><strong>Comprobar encuadre:</strong> toma varias detecciones para verificar que el rostro y los hombros sean visibles. Si pide un ajuste, cambie distancia o iluminación y repita.</p><p><strong>Calibrar posición:</strong> con el niño mirando al centro, calcula una orientación frontal de referencia para medir giros relativos. No evalúa la atención ni diagnostica.</p><p>Mantenga esta pestaña visible. Si cambia CAM1 o la posición de la cámara, compruebe y calibre otra vez.</p></details></div><div class="cameraSetupGrid">
+        <div class="setupHelp"><details><summary>¿Qué hace cada paso?</summary><p><strong>Conectar cámara:</strong> autoriza el video y permite elegir el dispositivo. CAM2 es opcional.</p><p><strong>Comprobar encuadre:</strong> toma varias detecciones para verificar que el rostro y los hombros sean visibles. Para medir la inclinación, encuadre también ambas caderas sin perder el rostro. Si cambia de posición, vuelva a calibrar.</p><p><strong>Calibrar posición:</strong> con el niño mirando al centro, calcula una orientación frontal de referencia para medir giros relativos. No evalúa la atención ni diagnostica.</p><p>Mantenga esta pestaña visible. Si cambia CAM1 o la posición de la cámara, compruebe y calibre otra vez.</p></details></div><div class="cameraSetupGrid">
           <article class="cameraSetupPanel">
             <div class="cameraPanelHeading">
               <div>
@@ -114,7 +115,8 @@ export class EvaluationSetupView {
             <div class="cameraPreview" id="upperCameraPreview">
               <span>Conecta las cámaras para ver el encuadre</span>
             </div>
-            <p class="cameraGuidance"><strong>Frente al participante</strong>Encuadra la cabeza, los hombros y los brazos. Mantén el rostro iluminado.</p>
+            <p class="cameraGuidance" id="hipCheck" role="status" hidden></p>
+            <p class="cameraGuidance"><strong>Frente al participante</strong>Encuadra desde la cabeza hasta ambas caderas. Mantén el rostro iluminado y los hombros visibles.</p>
           </article>
 
           <article class="cameraSetupPanel">
@@ -170,6 +172,14 @@ export class EvaluationSetupView {
 
     landmarkCanvas.className = "cameraLandmarkOverlay";
     landmarkCanvas.setAttribute("aria-hidden", "true");
+    if (role === "upper-body") {
+      this.upperCapture = video;
+      video = document.createElement("video");
+      video.muted = true;
+      video.autoplay = true;
+      video.playsInline = true;
+      video.srcObject = this.upperCapture.srcObject;
+    }
     preview.replaceChildren(video, landmarkCanvas);
     video.className = "cameraPreviewVideo";
     video.removeAttribute("aria-hidden");
@@ -189,6 +199,7 @@ export class EvaluationSetupView {
       const labels: [string, boolean][] = [
         ["Rostro", Boolean(landmarks.upperFace?.length)],
         ["Ojos", landmarks.eyesDetected === true],
+        ["Caderas para inclinación (CAM1, opcional)", [23,24].every(i => isUsableLandmark(landmarks.upperPose?.[i], ANALYSIS_CONFIG.mediaPipe.minimumVisibility))],
         ["Hombros y brazos (CAM1)", [11,12,13,14,15,16].every(i => isUsableLandmark(landmarks.upperPose?.[i], ANALYSIS_CONFIG.mediaPipe.minimumVisibility))],
         ["Pose", landmarks.fullBodyDiagnostics.poseDetected && landmarks.fullBodyDiagnostics.visibleJointCount > 0],
         ["Mano izquierda", Boolean(landmarks.hands?.some(h => h.side === "left"))],
@@ -231,6 +242,9 @@ export class EvaluationSetupView {
   }
 
   updateCameraStatus(status: PhysicalCameraManagerStatus): void {
+    if (this.upperVideo && this.upperCapture && this.upperVideo.srcObject !== this.upperCapture.srcObject) {
+      this.upperVideo.srcObject = this.upperCapture.srcObject;
+    }
     const changed = this.selectedUpper !== status.upperBody.selectedDeviceId;
     const fullChanged = this.selectedFull !== status.fullBody.selectedDeviceId;
     if (changed || fullChanged || (this.upperCameraActive && !status.upperBody.streamActive) ||
@@ -269,6 +283,16 @@ export class EvaluationSetupView {
     if (this.continueButton) this.continueButton.disabled = true;
     this.updateSteps(this.framingChecked ? 4 : 3);
     this.renderQuality(this.upperStatus, report.upperBody.adequate, report.upperBody.message);
+    const hipCheck = this.root?.querySelector<HTMLElement>("#hipCheck");
+    if (hipCheck) {
+      hipCheck.hidden = !report.upperBody.adequate;
+      hipCheck.textContent = report.upperBody.message;
+      if (this.upperStatus && report.upperBody.adequate && report.hipCoverage &&
+          report.hipCoverage.visible < report.hipCoverage.frames * 0.85) {
+        this.upperStatus.textContent = "Encuadre parcial";
+        this.upperStatus.dataset.tone = "warning";
+      }
+    }
     if (this.fullCameraActive) this.renderQuality(this.fullStatus, report.fullBody.adequate, report.fullBody.message);
     else if (this.fullStatus) { this.fullStatus.textContent = 'No utilizada · opcional'; this.fullStatus.dataset.tone = 'neutral'; }
     this.setMessage(
@@ -344,6 +368,8 @@ export class EvaluationSetupView {
   }
 
   remove(): void {
+    if (this.upperVideo) this.upperVideo.srcObject = null;
+    this.upperCapture = null;
     this.root?.remove();
     this.root = null;
     this.upperVideo = null;
@@ -353,6 +379,8 @@ export class EvaluationSetupView {
   }
 
   private invalidateCalibration(): void {
+    const hipCheck = this.root?.querySelector<HTMLElement>("#hipCheck");
+    if (hipCheck) hipCheck.hidden = true;
     this.calibrated = false;
     this.framingChecked = false;
     if (this.continueButton) this.continueButton.disabled = true;

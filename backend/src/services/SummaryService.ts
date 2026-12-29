@@ -59,6 +59,15 @@ function completeOrientationEpisodes(events:BehaviorEventDto[]):BehaviorEventDto
   return accepted.sort((a,b)=>a.elapsedMs-b.elapsedMs);
 }
 
+function postureSummary(samples: BehaviorSampleDto[]) {
+  const angle = (key: "shoulderTiltDeg" | "trunkTiltDeg") => {
+    const values = samples.map(s => s.upperCamera.trunk.available ? s.upperCamera.trunk[key] : null)
+      .filter((n): n is number => typeof n === "number" && Number.isFinite(n));
+    return { count: values.length, mean: meanOrNull(values) };
+  };
+  return { shoulders: angle("shoulderTiltDeg"), trunk: angle("trunkTiltDeg") };
+}
+
 function buildScopedSummary(sessionId:string,samples:BehaviorSampleDto[],events:BehaviorEventDto[]):Document {
   const groups = new Map<string, BehaviorSampleDto[]>();
 
@@ -87,6 +96,7 @@ function buildScopedSummary(sessionId:string,samples:BehaviorSampleDto[],events:
       scenarioId: first?.scenarioId ?? null,
       blockNumber: first?.blockNumber ?? null,
       condition: first?.condition ?? null,
+      posture: postureSummary(groupSamples),
       ...buildAggregate(groupSamples, groupEvents)
     };
   });
@@ -95,6 +105,15 @@ function buildScopedSummary(sessionId:string,samples:BehaviorSampleDto[],events:
     sessionId,
     aggregationVersion: "availability-v2",
     measurementVersions: [...new Set(samples.map(sample => sample.measurementVersion ?? "legacy"))],
+    posture: postureSummary(samples),
+    upperBodyQuality: {
+      headAvailable: samples.filter(s => s.upperCamera.head.available).length,
+      headMotion: samples.filter(s => s.upperCamera.head.available && Number.isFinite(s.upperCamera.head.movementMagnitude)).length,
+      headDeviated: samples.filter(s => s.upperCamera.head.available && s.upperCamera.head.onTaskOrientation === false).length,
+      trunkAvailable: samples.filter(s => s.upperCamera.trunk.available).length,
+      lowTrunk: samples.filter(s => s.upperCamera.trunk.available && s.upperCamera.trunk.quality === "low").length,
+      trunkLean: samples.filter(s => s.upperCamera.trunk.available && Number.isFinite(s.upperCamera.trunk.leanX) && Number.isFinite(s.upperCamera.trunk.leanY)).length
+    },
     dataQuality: {
       // Denominator is stored samples, not unique inferences or wall-clock coverage.
       storedSamples: samples.length,

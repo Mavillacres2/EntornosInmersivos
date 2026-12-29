@@ -44,9 +44,17 @@ export class TrialScheduler {
 
     return blockOrder.map((blockType, blockIndex) => {
       const positions = this.shuffleBalancedPositions(config.trialsPerBlock, random);
+      const quota = blockType === "none" ? 0 : Math.round(config.trialsPerBlock * config.distractorProbability);
+      const timing = new SeededRandom(config.seed + 9000 + blockIndex);
+      const slots = new Set<number>();
+      for (let i = 0; i < quota; i++) {
+        const start = Math.floor(i * positions.length / quota);
+        const end = Math.floor((i + 1) * positions.length / quota);
+        slots.add(timing.nextInt(start, end - 1));
+      }
       const trials: ScheduledTrial[] = positions.map((correctIndex, trialIndex) => {
         const shouldTriggerDistractor =
-          blockType !== "none" && random.next() < config.distractorProbability;
+          slots.has(trialIndex);
         const plannedDistractorOnsetMs = shouldTriggerDistractor
           ? random.nextInt(config.distractorOnsetMinMs, config.distractorOnsetMaxMs)
           : null;

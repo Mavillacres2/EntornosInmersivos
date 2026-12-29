@@ -108,10 +108,25 @@ export class AnalysisApplicationController {
   setActiveScenario(scenarioId: string, activityId: string, attemptId?: string): ActivityTelemetrySink {
     this.activityContext.setScenario(scenarioId, activityId, attemptId);
     this.dataSyncManager.recordBehaviorEvent('ACTIVITY_STARTED');
-    return this.activityContext.createTelemetrySink(scenarioId, activityId);
+    const sink = this.activityContext.createTelemetrySink(scenarioId, activityId);
+    return {
+      ...sink,
+      onStateChange: state => {
+        sink.onStateChange(state);
+        const current = this.activityContext.getContext();
+        if (current.attemptId !== attemptId || current.scenarioId !== scenarioId || current.activityState !== state) return;
+        if (this.cameraManager.getStatus().fullBody.streamActive) return;
+        if (["practice", "practice-feedback", "countdown", "running-block", "resting"].includes(state)) {
+          this.trackingManager.start();
+        } else {
+          this.trackingManager.pause();
+        }
+      }
+    };
   }
 
   clearActiveScenario(): void {
+    if (!this.cameraManager.getStatus().fullBody.streamActive) this.trackingManager.pause();
     this.activityContext.clearActivity();
   }
 
@@ -121,7 +136,8 @@ export class AnalysisApplicationController {
   interruptActivity(reason: string): void {
     const context = this.activityContext.getContext();
     this.dataSyncManager.recordBehaviorEvent('ACTIVITY_INTERRUPTED', { reason, activityState:context.activityState ?? 'exploring' });
-    this.activityContext.clearActivity();
+    this.clearActiveScenario();
+    void this.flushPending();
   }
 
   async finishEvaluation(): Promise<EvaluationFinishResult> {
@@ -199,6 +215,14 @@ export class AnalysisApplicationController {
   }
 
   private async createSession(participantCode: string): Promise<void> {
+    const script = document.querySelector<HTMLScriptElement>('script[type="module"][src*="/assets/index-"]');
+    if (script) {
+      const response = await fetch("/index.html", { cache: "no-store", signal: AbortSignal.timeout(3000) }).catch(() => null);
+      const html = response?.ok ? await response.text().catch(() => "") : "";
+      if (html.includes("/assets/index-") && !html.includes(new URL(script.src).pathname)) {
+        throw new Error("Hay una versión nueva. Recarga la página antes de crear la sesión.");
+      }
+    }
     const session = await this.sessionManager.createSession(participantCode);
 
     this.activityContext.startSession(
@@ -310,7 +334,8 @@ export class AnalysisApplicationController {
     this.trackingManager.stopCameraPreview();
     this.apiClient.stopMonitoring();
     this.setupView.remove();
-    this.trackingManager.start();
+    this.dataSyncManager.start();
+    if (this.cameraManager.getStatus().fullBody.streamActive) this.trackingManager.start();
     this.sessionManager.setState("analyzing");
     this.onReady?.();
   }

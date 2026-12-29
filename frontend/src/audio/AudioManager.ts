@@ -1,7 +1,7 @@
 import { Vector3 } from "@babylonjs/core";
 import type { Observer, Scene } from "@babylonjs/core";
 
-import type { BlockCondition, StimulusType } from "../activities/GoNoGoTypes";
+import type { StimulusType } from "../activities/GoNoGoTypes";
 import {
   AUDIO_ASSETS,
   AUDIO_CONFIG
@@ -86,9 +86,7 @@ export class AudioManager {
       return;
     }
 
-    if (layers) {
-      this.ambientLayerOverride = layers.map((layer) => ({ ...layer }));
-    }
+    this.ambientLayerOverride = layers?.map(layer => ({ ...layer })) ?? null;
 
     this.ambientRequested = true;
     this.unlock();
@@ -103,7 +101,7 @@ export class AudioManager {
     this.enabled = enabled;
 
     if (!enabled) {
-      this.stopAmbientAudio();
+      this.resetTaskAudio();
     }
   }
 
@@ -129,51 +127,37 @@ export class AudioManager {
     );
   }
 
-  setProtocolCondition(condition: BlockCondition): void {
-    const targetVolume =
-      condition === "baseline"
-        ? AUDIO_CONFIG.baselineAmbientVolume
-        : AUDIO_CONFIG.ambientVolume;
-
-    this.setAmbientVolume(targetVolume);
+  resetTaskAudio(): void {
+    this.stopAmbientAudio();
+    const context = this.audioContext;
+    if (!context || context.state === "closed") return;
+    this.distractorGain?.disconnect();
+    this.stimulusGain?.disconnect();
+    this.distractorGain = context.createGain();
+    this.stimulusGain = context.createGain();
+    this.distractorGain.gain.value = AUDIO_CONFIG.distractorVolume;
+    this.distractorGain.connect(context.destination);
+    this.stimulusGain.connect(context.destination);
   }
 
-  playDistractor(options: SpatialSoundOptions): void {
-    this.playSpatialSound(options);
-  }
-
-  playSpatialSound(options: SpatialSoundOptions): void {
-    if (!this.enabled) {
-      return;
+  prepareStationSounds(): void {
+    for (const [id, path] of Object.entries(AUDIO_ASSETS.space.distractors)) {
+      if (path) void this.loadBuffer("distractor:" + id, path);
     }
+  }
 
-    void this.resumeAudioContext().then((audioContext) => {
-      if (!audioContext) {
-        return;
-      }
+  canStartCue(): boolean {
+    return this.enabled && this.audioContext?.state === "running";
+  }
 
-      const assetPath =
-        options.assetPath !== undefined
-          ? options.assetPath
-          : this.getDistractorAsset(options.id);
-
-      if (!assetPath) {
-        this.playProceduralDistractor(audioContext, options);
-        return;
-      }
-
-      void this.loadBuffer(`distractor:${options.id}`, assetPath).then((buffer) => {
-        if (!buffer) {
-          this.playProceduralDistractor(audioContext, options);
-          return;
-        }
-
-        this.playBufferOneShot(audioContext, buffer, {
-          ...options,
-          category: "distractor"
-        });
-      });
-    });
+  tryStartCue(options: SpatialSoundOptions): boolean {
+    const context = this.audioContext;
+    if (!context || !this.canStartCue()) return false;
+    this.updateListenerFromActiveCamera();
+    const buffer = options.assetPath ? this.buffers.get("distractor:" + options.id) : null;
+    if (buffer) this.playBufferOneShot(context, buffer, { ...options, category: "distractor" });
+    else this.playProceduralDistractor(context, options);
+    return true;
   }
 
   playStimulusCue(stimulusType: StimulusType): void {
@@ -362,6 +346,10 @@ export class AudioManager {
       sources.push(this.playAmbientBufferLoop(audioContext, layer, buffer));
     }
 
+    if (!this.ambientRequested || !this.enabled || this.audioContext !== audioContext) {
+      for (const source of sources) { source.stop(); source.disconnect(); }
+      return;
+    }
     if (sources.length === 0) {
       this.startProceduralAmbientLayers(audioContext);
       return;
@@ -1030,14 +1018,6 @@ export class AudioManager {
       (layer): layer is PlayableAmbientSoundLayer =>
         typeof layer.assetPath === "string"
     );
-  }
-
-  private getDistractorAsset(id: string): string | null {
-    if (id in AUDIO_ASSETS.distractors) {
-      return AUDIO_ASSETS.distractors[id as AudioDistractorId];
-    }
-
-    return null;
   }
 
   private createNoiseBuffer(

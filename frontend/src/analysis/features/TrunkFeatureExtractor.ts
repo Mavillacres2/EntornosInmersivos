@@ -65,6 +65,12 @@ export class TrunkFeatureExtractor {
       isUsableLandmark(leftHip, this.minimumVisibility) &&
       isUsableLandmark(rightHip, this.minimumVisibility);
     const hipCenter = hipsAvailable ? midpoint(leftHip, rightHip) : null;
+    const width = Math.abs(leftShoulder.x - rightShoulder.x) * aspectRatio;
+    const degrees = 180 / Math.PI;
+    const shoulderTiltDeg = width > 0.02
+      ? Math.atan2(Math.abs(leftShoulder.y - rightShoulder.y), width) * degrees : null;
+    const trunkTiltDeg = hipCenter && shoulderTiltDeg !== null && hipCenter.y > shoulderCenter.y + 0.02
+      ? Math.atan2(Math.abs(shoulderCenter.x - hipCenter.x) * aspectRatio, hipCenter.y - shoulderCenter.y) * degrees : null;
     const movementMagnitude = this.previousCenter
       ? poseDistance(shoulderCenter, this.previousCenter, aspectRatio) / shoulderScale
       : null;
@@ -101,6 +107,8 @@ export class TrunkFeatureExtractor {
 
     return {
       features: {
+        shoulderTiltDeg,
+        trunkTiltDeg,
         leanX: hipCenter
           ? (shoulderCenter.x - hipCenter.x) / shoulderScale
           : null,
@@ -137,6 +145,8 @@ export class TrunkFeatureExtractor {
 
 export function unavailableTrunkFeatures(): TrunkBehaviorFeatures {
   return {
+    shoulderTiltDeg: null,
+    trunkTiltDeg: null,
     leanX: null,
     leanY: null,
     movementMagnitude: null,

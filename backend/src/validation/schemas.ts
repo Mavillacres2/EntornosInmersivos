@@ -29,6 +29,8 @@ export const headFeaturesSchema = z
 
 export const trunkFeaturesSchema = z
   .object({
+    shoulderTiltDeg: z.number().min(0).max(90).nullable().optional(),
+    trunkTiltDeg: z.number().min(0).max(90).nullable().optional(),
     leanX: nullableFiniteNumber,
     leanY: nullableFiniteNumber,
     movementMagnitude: nullableFiniteNumber,
@@ -103,7 +105,7 @@ export const visionMetricsSchema = z.object({
 
 export const behaviorSampleSchema = z
   .object({
-    measurementVersion: z.literal("camera-quality-v2").optional(),
+    measurementVersion: z.enum(["camera-quality-v2","camera-quality-v3"]).optional(),
     attemptId: z.uuid().optional(),
     vision: visionMetricsSchema.optional(),
     trunkSource: z.enum(["body-camera", "upper-camera"]).optional(),

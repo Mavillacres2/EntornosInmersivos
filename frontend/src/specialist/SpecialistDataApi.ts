@@ -40,6 +40,8 @@ export interface TimelineSample {
 }
 
 export interface TimelineEvent {
+  attemptId?: string;
+  activityState?: string | null;
   elapsedMs: number;
   type: string;
   scenarioId: string | null;
@@ -53,6 +55,15 @@ export interface TimelineResponse {
 }
 
 export class SpecialistDataApi {
+  async review(indicadores: Array<{tema: string; cantidad: number; total: number}>): Promise<string> {
+    const response = await fetch(`${ANALYSIS_CONFIG.apiBaseUrl}/review`, {
+      method: "POST", credentials: "include", headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ indicadores }), signal: AbortSignal.timeout(50000)
+    });
+    if (!response.ok) throw new Error();
+    return (await response.json()).tema;
+  }
+
   async listSessions(filters: Record<string, string | number | undefined>): Promise<SessionListResponse> {
     const query = new URLSearchParams();
     Object.entries(filters).forEach(([key, value]) => {

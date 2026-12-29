@@ -123,6 +123,8 @@ export interface VisualDiscriminationTrialLog {
   responseTimestampMs: number | null;
   rtMs: number | null;
   firstAimOnAnyFaceMs: number | null;
+  distractorPlanned: boolean;
+  plannedDistractorOnsetMs: number | null;
   distractorActive: boolean;
   distractorType: BlockType;
   distractorId: string | null;

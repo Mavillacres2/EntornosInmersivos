@@ -192,3 +192,20 @@ function createEvent(
     details
   });
 }
+
+
+test("separa movimiento, inclinación y disponibilidad al medir el tronco", () => {
+  const sample = createSample("01",100,2,true);
+  Object.assign(sample.upperCamera.trunk,{leanX:null,leanY:null,quality:"low",shoulderTiltDeg:8,trunkTiltDeg:null});
+  const summary = buildSessionSummary(sessionId,[sample],[]).evaluationOnly;
+  sample.measurementVersion = "camera-quality-v3";
+  assert.equal(behaviorSampleSchema.parse(sample).upperCamera.trunk.shoulderTiltDeg,8);
+  assert.equal(behaviorSampleSchema.safeParse({...sample, upperCamera:{...sample.upperCamera,
+    trunk:{...sample.upperCamera.trunk,trunkTiltDeg:91}}}).success,false);
+  assert.deepEqual(summary.posture.shoulders,{count:1,mean:8});
+  assert.deepEqual(summary.posture.trunk,{count:0,mean:null});
+  assert.equal(summary.upperBodyQuality.trunkAvailable,1);
+  assert.equal(summary.upperBodyQuality.lowTrunk,1);
+  assert.equal(summary.upperBodyQuality.trunkLean,0);
+  assert.equal(summary.dataQuality.trunkMeasuredSamples,1);
+});

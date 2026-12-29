@@ -49,6 +49,7 @@ import type {
 
 export interface CameraQualityReport {
   upperBody: CameraPositionQuality;
+  hipCoverage?: { visible: number; frames: number };
   fullBody: CameraPositionQuality;
 }
 
@@ -137,6 +138,9 @@ export class BehaviorTrackingManager {
   private fullBodyDiagnosticsWindowStartedAt = 0;
   private fullBodyDetectCallsPerSecond = 0;
   private upperFrameCount = 0;
+  private lastUpperVideoTime = -1;
+  private lastUpperProgressAt = 0;
+  private lastUpperRecoveryAt = -Infinity;
   private fullBodyFrameCount = 0;
   private fpsWindowStartedAt = performance.now();
   private upperAnalysisFps = 0;
@@ -227,6 +231,8 @@ export class BehaviorTrackingManager {
       const upperVideo = this.cameraManager.getVideoElement("upper-body");
       const fullBodyVideo = this.cameraManager.getVideoElement("full-body");
       let upperAdequateFrames = 0;
+      const preview = new TrunkFeatureExtractor(this.config.mediaPipe.minimumVisibility, 1);
+      let hipFrames = 0;
       let fullBodyAdequateFrames = 0;
       let upperAvailableFrames = 0;
       let fullBodyAvailableFrames = 0;
@@ -259,6 +265,9 @@ export class BehaviorTrackingManager {
             upper.quality !== "unavailable"
           ) {
             upperAdequateFrames += 1;
+            const posture = preview.extract(upper.poseLandmarks, upperVideo.currentTime * 1000,
+              "good", upperVideo.videoWidth / upperVideo.videoHeight).features;
+            if (posture.trunkTiltDeg != null) hipFrames++;
           }
         }
 
@@ -293,11 +302,14 @@ export class BehaviorTrackingManager {
       const fullAdequate = fullRatio >= 0.85 && fullBodyAvailableFrames >= Math.max(1, Math.floor(sampleCount / 2));
 
       return {
+        hipCoverage: { visible: hipFrames, frames: upperAvailableFrames },
         upperBody: {
           adequate: upperAdequate,
           message:
             upperAdequate
-              ? "Posicion adecuada para rostro y tren superior."
+              ? hipFrames / upperAvailableFrames >= 0.85
+                ? "Rostro, hombros y caderas visibles. Puede calibrar."
+                : `Rostro y hombros visibles. Eje hombros-caderas medible en ${hipFrames} de ${upperAvailableFrames} imágenes. Para medir inclinación, aleje CAM1 o baje el encuadre sin cortar la cabeza y vuelva a comprobar. Puede continuar con medición parcial.`
               : "Se necesitan imágenes nuevas y estables del rostro y ambos hombros. Ajuste encuadre e iluminación y repita.",
           quality: upperAdequate ? qualityFromRatio(upperRatio, true) : upperAvailableFrames > 0 ? "low" : "unavailable"
         },
@@ -403,6 +415,10 @@ export class BehaviorTrackingManager {
     this.latestHeadAt = this.latestTrunkAt = this.latestBodyAt = null;
     this.dataSyncManager.start();
     this.lastUpperAnalysisAt = 0;
+    this.upperFrameCount = this.upperAnalysisFps = 0;
+    this.lastUpperVideoTime = -1;
+    this.lastUpperRecoveryAt = -Infinity;
+    this.lastUpperProgressAt = performance.now();
     this.lastFullBodyAnalysisAt = 0;
     this.analysisPreferredRole = "upper-body";
     this.lastStorageSampleAt = 0;
@@ -416,6 +432,7 @@ export class BehaviorTrackingManager {
       return;
     }
 
+    this.orientationExtractor.markUnavailable(performance.now());
     this.state = "paused";
     this.analysisGeneration++;
     this.cancelAnimationFrame();
@@ -632,6 +649,9 @@ export class BehaviorTrackingManager {
     this.lastUpperAnalysisAt = timestampMs;
     if (this.upperSource !== video.srcObject) {
       this.upperSource = video.srcObject;
+      this.lastUpperVideoTime = -1;
+      this.lastUpperProgressAt = timestampMs;
+      this.lastUpperRecoveryAt = -Infinity;
       this.latestHeadAt = this.latestTrunkAt = null;
       this.expireMeasurements(timestampMs, context);
     }
@@ -648,6 +668,25 @@ export class BehaviorTrackingManager {
       return;
     }
 
+    const videoTime = video.currentTime;
+    if (video.paused || videoTime === this.lastUpperVideoTime || video.readyState < 2) {
+      const stalled = timestampMs - this.lastUpperProgressAt >= 2 * VISION_CONFIG.detectionTimeoutMs;
+      if ((video.paused || stalled) && timestampMs - this.lastUpperRecoveryAt >= 5000) {
+        this.lastUpperRecoveryAt = timestampMs;
+        this.recordTrackedEvent(context, "ANALYSIS_ERROR", {
+          cameraRole: "upper-body",
+          message: video.paused ? "CAM1 pausada. Reanudando video." : "CAM1 sin fotogramas nuevos. Reconectando video."
+        });
+        if (!video.paused) {
+          video.srcObject = this.upperSource;
+          this.mediaPipeManager.resetUpperBodyAnalysis(false);
+        }
+        void video.play().catch(() => {});
+      }
+      return;
+    }
+    this.lastUpperVideoTime = videoTime;
+    this.lastUpperProgressAt = timestampMs;
     const frame = await this.mediaPipeManager.analyzeUpperBodyStaggered(
       video,
       timestampMs
@@ -673,7 +712,7 @@ export class BehaviorTrackingManager {
         endTime: blinkContext.elapsedSessionTimeMs
       }, blinkContext.elapsedSessionTimeMs, blinkContext);
     }
-    this.upperFrameCount += 1;
+    if (frame.faceUpdated || frame.poseUpdated) this.upperFrameCount += 1;
 
     if (frame.faceUpdated) {
       this.latestHeadAt = timestampMs;

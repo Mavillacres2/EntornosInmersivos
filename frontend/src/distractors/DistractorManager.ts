@@ -65,9 +65,7 @@ export class DistractorManager {
   private readonly audioManager: AudioManager | null;
   private readonly characterManager: CharacterManager | null;
   private readonly onDistractorEvent: ((event: DistractorEvent) => void) | null;
-  private readonly auditoryIntervalsMs = [2_400, 3_800, 3_200, 4_400];
-  private readonly visualActionIntervalsMs = [4_600, 5_800, 6_200];
-  private readonly combinedIntervalsMs = [4_800, 6_400, 5_600];
+  private readonly cueIntervalsMs = [4_800, 5_600, 4_600];
   private readonly visualSpawnAreas: VisualSpawnArea[] = [
     { minX: -6.65, maxX: -3.9, minY: 1.75, maxY: 3.6, z: 5.18 },
     { minX: 3.9, maxX: 6.65, minY: 1.75, maxY: 3.6, z: 5.18 },
@@ -100,10 +98,8 @@ export class DistractorManager {
   private currentBlockNumber: number | null = null;
   private visualSpheres: VisualDistractorSphere[] = [];
   private visualObserver: Observer<Scene> | null = null;
-  private visualSpawnTimeoutId: number | null = null;
   private visualActionTimeoutId: number | null = null;
   private combinedTimeoutId: number | null = null;
-  private visualEnabled = false;
   private auditoryTimeoutId: number | null = null;
   private auditoryIntervalIndex = 0;
   private visualActionIntervalIndex = 0;
@@ -137,12 +133,12 @@ export class DistractorManager {
 
     this.activeCondition = condition;
     this.currentBlockNumber = blockNumber;
-    this.audioManager?.setProtocolCondition(condition);
+    this.audioManager?.resetTaskAudio();
     this.characterManager?.setCondition(condition);
 
     switch (condition) {
       case "baseline":
-        console.log("Distractor condition: baseline - only subtle ambient idle");
+        console.log("Distractor condition: baseline - solo tarea");
         break;
 
       case "visual":
@@ -157,7 +153,6 @@ export class DistractorManager {
         break;
 
       case "combined":
-        this.startVisualDistractors();
         this.startCombinedDistractors();
         console.log("Distractor condition: combined - synchronized events enabled");
         break;
@@ -172,10 +167,7 @@ export class DistractorManager {
     const startedAt = performance.now();
     const endedAt = startedAt + this.getAuditoryDurationMs(id);
 
-    this.audioManager?.playDistractor({
-      id,
-      position: this.getAuditoryPosition(id)
-    });
+    if (!this.audioManager?.tryStartCue({ id, position: this.getAuditoryPosition(id) })) return;
     this.emitDistractorEvent({
       distractorId: id,
       type: "auditory",
@@ -207,7 +199,7 @@ export class DistractorManager {
   }
 
   triggerCombinedDistractor(id: CombinedDistractorId): void {
-    if (this.activeCondition !== "combined") {
+    if (this.activeCondition !== "combined" || !this.audioManager?.canStartCue()) {
       return;
     }
 
@@ -221,13 +213,14 @@ export class DistractorManager {
       "smallGesture"
     );
 
-    endedAt = visualEvent?.endedAt ?? startedAt + 1400;
+    if (!visualEvent) return;
+    endedAt = visualEvent.endedAt;
     characterId = visualEvent?.characterId ?? "student02";
     animationGroupName = visualEvent?.animationGroupName ?? null;
-    this.audioManager?.playDistractor({
+    if (!this.audioManager.tryStartCue({
       id: "pencilDrop",
       position: new Vector3(-5.65, 0.85, 3.82)
-    });
+    })) return;
 
     this.emitDistractorEvent({
       distractorId: id,
@@ -245,7 +238,7 @@ export class DistractorManager {
     this.stopCombinedDistractors();
     this.activeCondition = "baseline";
     this.currentBlockNumber = null;
-    this.audioManager?.setProtocolCondition("baseline");
+    this.audioManager?.resetTaskAudio();
     this.characterManager?.setCondition("baseline");
   }
 
@@ -266,7 +259,6 @@ export class DistractorManager {
 
   private startVisualDistractors(): void {
     this.ensureVisualSpherePool();
-    this.visualEnabled = true;
 
     if (!this.visualObserver) {
       this.visualObserver = this.scene.onBeforeRenderObservable.add(() => {
@@ -274,12 +266,9 @@ export class DistractorManager {
       });
     }
 
-    this.scheduleNextVisualSpawn(500);
   }
 
   private stopVisualDistractors(): void {
-    this.visualEnabled = false;
-    this.clearVisualSpawnTimeout();
     this.clearVisualActionTimeout();
 
     if (this.visualObserver) {
@@ -332,30 +321,6 @@ export class DistractorManager {
         pulseOffset: index * 0.7
       };
     });
-  }
-
-  private scheduleNextVisualSpawn(delayMs: number): void {
-    if (!this.visualEnabled) {
-      return;
-    }
-
-    this.clearVisualSpawnTimeout();
-
-    this.visualSpawnTimeoutId = window.setTimeout(() => {
-      this.visualSpawnTimeoutId = null;
-
-      if (!this.visualEnabled) {
-        return;
-      }
-
-      this.spawnVisualSphere();
-
-      if (this.randomBetween(0, 1) > 0.72) {
-        this.spawnVisualSphere();
-      }
-
-      this.scheduleNextVisualSpawn(this.randomBetween(900, 1_850));
-    }, delayMs);
   }
 
   private spawnVisualSphere(): void {
@@ -439,7 +404,7 @@ export class DistractorManager {
 
   private startVisualCharacterDistractors(): void {
     this.visualActionIntervalIndex = 0;
-    this.scheduleNextVisualAction(1_400);
+    this.scheduleNextVisualAction(1_200);
   }
 
   private scheduleNextVisualAction(delayMs: number): void {
@@ -464,8 +429,8 @@ export class DistractorManager {
       this.visualActionIntervalIndex += 1;
       this.triggerVisualDistractor(id);
       this.scheduleNextVisualAction(
-        this.visualActionIntervalsMs[
-          this.visualActionIntervalIndex % this.visualActionIntervalsMs.length
+        this.cueIntervalsMs[
+          this.visualActionIntervalIndex % this.cueIntervalsMs.length
         ]
       );
     }, delayMs);
@@ -488,7 +453,7 @@ export class DistractorManager {
     this.auditoryEnabled = true;
     this.auditoryIntervalIndex = 0;
     this.prepareAudio();
-    this.scheduleNextAuditoryCue(900);
+    this.scheduleNextAuditoryCue(1_200);
   }
 
   private stopAuditoryDistractor(): void {
@@ -523,8 +488,8 @@ export class DistractorManager {
       this.triggerAuditoryDistractor(id);
 
       const nextDelay =
-        this.auditoryIntervalsMs[
-          this.auditoryIntervalIndex % this.auditoryIntervalsMs.length
+        this.cueIntervalsMs[
+          this.auditoryIntervalIndex % this.cueIntervalsMs.length
         ];
 
       this.scheduleNextAuditoryCue(nextDelay);
@@ -535,7 +500,7 @@ export class DistractorManager {
     this.combinedEnabled = true;
     this.combinedIntervalIndex = 0;
     this.prepareAudio();
-    this.scheduleNextCombinedCue(1_250);
+    this.scheduleNextCombinedCue(1_200);
   }
 
   private stopCombinedDistractors(): void {
@@ -569,19 +534,19 @@ export class DistractorManager {
       this.combinedIntervalIndex += 1;
       this.triggerCombinedDistractor(id);
       this.scheduleNextCombinedCue(
-        this.combinedIntervalsMs[
-          this.combinedIntervalIndex % this.combinedIntervalsMs.length
+        this.cueIntervalsMs[
+          this.combinedIntervalIndex % this.cueIntervalsMs.length
         ]
       );
     }, delayMs);
   }
 
   private canPlayVisual(): boolean {
-    return this.activeCondition === "visual" || this.activeCondition === "combined";
+    return this.activeCondition === "visual";
   }
 
   private canPlayAuditory(): boolean {
-    return this.activeCondition === "auditory" || this.activeCondition === "combined";
+    return this.activeCondition === "auditory";
   }
 
   private getAuditoryPosition(id: AudioDistractorId): Vector3 {
@@ -630,15 +595,6 @@ export class DistractorManager {
       condition: this.activeCondition,
       blockNumber: this.currentBlockNumber
     });
-  }
-
-  private clearVisualSpawnTimeout(): void {
-    if (this.visualSpawnTimeoutId === null) {
-      return;
-    }
-
-    window.clearTimeout(this.visualSpawnTimeoutId);
-    this.visualSpawnTimeoutId = null;
   }
 
   private clearVisualActionTimeout(): void {

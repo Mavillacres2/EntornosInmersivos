@@ -34,6 +34,9 @@ export class VirtualGuideManager {
   private readonly clips;
   private disposed = false;
   private modelReady = false;
+  private portraitX = 0.69;
+  private portraitScale = 0.92;
+  private elapsed = 0;
   private pendingNarration = false;
   private portraitProjection: { camera: Camera; fov: number; mode: number } | null = null;
   private readonly reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
@@ -62,6 +65,9 @@ export class VirtualGuideManager {
   open(): void {
     if (this.disposed || this.root) return;
     this.options.beforeOpen();
+    this.elapsed = 0;
+    this.portraitX = 0.69;
+    this.portraitScale = 0.92;
     const camera = this.scene.activeCamera;
     if (camera) this.portraitProjection = { camera, fov: camera.fov, mode: camera.fovMode };
     this.previousFocus = document.activeElement instanceof HTMLElement ? document.activeElement : null;
@@ -97,7 +103,7 @@ export class VirtualGuideManager {
         this.pendingNarration = false;
         this.speech.stop(); this.flow?.acknowledge();
         guideNarrationLog.record('written-fallback', this.clips[this.flow!.index]!.id);
-        this.animation?.setState('WAITING'); this.updateControls('Mira el ejemplo. Si necesitas ayuda, llama al especialista.');
+        this.animation?.setState('WAITING'); this.updateControls('');
       } else if (action === 'mute') {
         const muted = !this.speech.snapshot().muted; this.speech.setMuted(muted);
         const button = root.querySelector<HTMLButtonElement>('[data-action="mute"]')!;
@@ -153,13 +159,37 @@ export class VirtualGuideManager {
   }
   private renderClip(): void {
     const root = this.root!, index = this.flow!.index, clip = this.clips[index]!;
+    root.dataset.step = clip.state;
     root.querySelector('h1')!.textContent = clip.title;
+    root.querySelector('.guideCard')!.scrollTop = 0;
     root.querySelector('.guideTranscript')!.textContent = clip.text;
     root.querySelector('.guideProgress')!.innerHTML = this.clips.map((_, i) => `<span class="${i <= index ? 'is-current' : ''}" aria-hidden="true"></span>`).join('') + `<small>${index + 1} de ${this.clips.length}</small>`;
     const demo = root.querySelector<HTMLElement>('.guideDemo')!;
-    demo.hidden = index === 0 || index === this.clips.length - 1;
+    demo.hidden = clip.state !== 'DEMONSTRATING';
     demo.innerHTML = visualRuleDemo(this.options.theme);
-    root.querySelector('.guideShortRule')!.textContent = index === 0 ? 'Escucha a tu guía. Después practicaremos juntos.' : index === this.clips.length - 1 ? '¡Ya conoces la regla! Vamos a practicar.' : this.options.theme === 'classroom' ? 'Verde: pulsa. Rojo: espera.' : this.options.theme === 'space' ? 'Pulsa solo cuando veas la X.' : 'Mira las tres caras y elige la diferente.';
+    if (clip.state === 'DEMONSTRATING') {
+      const museum = this.options.theme === 'museum';
+      const choices = demo.querySelectorAll<HTMLElement>(museum ? '.demoFaces > span' : '.rulePair > div');
+      const hint = demo.querySelector('p')!;
+      hint.setAttribute('aria-live','polite');
+      hint.textContent = museum ? 'Prueba aquí. Toca la cara diferente.' : 'Prueba aquí. Toca el dibujo que necesita la tecla espacio.';
+      choices.forEach((choice, index) => {
+        const button = document.createElement('button');
+        button.type = 'button';
+        button.className = 'guideTry';
+        button.setAttribute('aria-label',museum ? 'Cara ' + (index + 1) : choice.querySelector('strong')!.textContent!);
+        button.addEventListener('click', () => {
+          const correct = museum ? index === 2 : index === 0;
+          hint.textContent = correct ? '¡Muy bien! Ya puedes continuar.' : museum ? 'Esa se repite. Mira la boca e intenta otra vez.' : 'Con ese dibujo esperamos. Prueba el otro.';
+          this.root!.dataset.choice = correct ? 'correct' : 'retry';
+        });
+        choice.append(button);
+      });
+    }
+    delete root.dataset.choice;
+    root.querySelector('.guideShortRule')!.textContent = index === 0 ? clip.text : '';
+    root.querySelector<HTMLElement>('.guideFullText')!.hidden = index === 0;
+    root.querySelector('[data-action="written"]')!.textContent = index === 0 ? 'Leer sin voz' : 'Probar sin voz';
     root.querySelector('h1')!.focus();
     this.playCurrent();
   }
@@ -168,7 +198,7 @@ export class VirtualGuideManager {
     if (state === 'complete') { this.flow?.acknowledge(); this.animation?.setState('WAITING'); }
     this.root.classList.toggle('is-speaking', state === 'playing' && !this.speech.snapshot().muted);
     const silent = this.speech.snapshot().muted || this.speech.snapshot().volume === 0;
-    const status = state === 'loading' ? 'Preparando la voz…' : state === 'playing' ? silent ? 'Voz silenciada. Las instrucciones siguen en pantalla.' : 'Escucha a tu guía…' : state === 'complete' ? '¿Lo escuchamos otra vez o continuamos?' : state === 'error' ? 'No se escuchó la voz. Pulsa «Escuchar otra vez» o pide ayuda.' : '';
+    const status = state === 'loading' ? 'Preparando la voz…' : state === 'playing' ? silent ? 'Voz silenciada. Las instrucciones siguen en pantalla.' : '' : state === 'complete' ? '' : state === 'error' ? 'No se escuchó la voz. Pulsa «Escuchar otra vez» o pide ayuda.' : '';
     this.updateControls(status);
   }
   private updateControls(status: string): void {
@@ -176,7 +206,7 @@ export class VirtualGuideManager {
     this.root.querySelector('.guidePlaybackStatus')!.textContent = status;
     const next = this.root.querySelector<HTMLButtonElement>('[data-action="next"]')!;
     next.disabled = !this.flow.acknowledged;
-    next.innerHTML = `${this.flow.index === this.clips.length - 1 ? '¡Vamos a practicar!' : 'Siguiente paso'} ${worldIcon('arrow')}`;
+    next.innerHTML = `${this.flow.index === this.clips.length - 1 ? 'Ir a las instrucciones' : 'Continuar'} ${worldIcon('arrow')}`;
   }
   private advance(): void {
     if (!this.flow) return;
@@ -197,12 +227,33 @@ export class VirtualGuideManager {
       camera.fov = compact ? 1 : this.portraitProjection.fov;
     }
     const projection = camera.getProjectionMatrix().m, z = 2.5;
-    const height = compact ? .31 : .66;
+    const dt = Math.min(0.08, this.scene.getEngine().getDeltaTime() / 1000);
+    this.elapsed += dt;
+    const snapshot = this.speech.snapshot();
+    const clip = this.clips[this.flow?.index ?? 0]!;
+    const demo = clip.state === 'DEMONSTRATING';
+    const explaining = clip.state === 'EXPLAINING';
+    const speaking = snapshot.state === 'playing';
+    const follow = 1 - Math.exp(-dt * 3.6);
+    const drift = speaking ? Math.sin(this.elapsed * 1.45) * .021 : 0;
+    const side = this.options.theme === 'museum' ? 2.2 : this.options.theme === 'space' ? 3.1 : 2.8;
+    const second = snapshot.currentTime >= side;
+    const targetX = (demo ? (second ? .27 : .47) : explaining ? .435 : .535) + drift;
+    this.portraitX += (targetX - this.portraitX) * follow;
+    this.portraitScale += ((demo ? .93 : explaining ? .98 : 1) - this.portraitScale) * follow;
+    const x = this.reducedMotion ? (compact ? 0 : .49) : compact ? (this.portraitX - .48) * .78 : this.portraitX;
+    const lift = this.reducedMotion ? 0 : Math.sin(this.elapsed * 2.1) * (this.options.theme === 'space' ? .028 : .011);
+    const height = (compact ? .31 : .66) * (this.reducedMotion ? 1 : this.portraitScale);
+    if (this.root) {
+      const focus = speaking && (demo || explaining) ? snapshot.currentTime < side ? 'first' : 'second' : '';
+      if (this.root.dataset.focus !== focus) this.root.dataset.focus = focus;
+      const left = (50 + 50 * x).toFixed(1) + '%';
+      if (this.root.style.getPropertyValue('--guide-x') !== left) this.root.style.setProperty('--guide-x', left);
+    }
     const scale = 2 * z * height / (projection[5]! * 1.9);
     character.root.scaling.setAll(scale);
-    character.root.position.set(compact ? 0 : z * .49 / projection[0]!, z * (compact ? .12 : -.66) / projection[5]!, z);
-    const snapshot = this.speech.snapshot();
-    if (this.modelReady) this.animation?.update(this.scene.getEngine().getDeltaTime() / 1000, this.lip.amplitude(snapshot), snapshot.state === 'playing' && !snapshot.muted && snapshot.volume > 0, snapshot.currentTime, this.lip.pose(snapshot));
+    character.root.position.set(z * x / projection[0]!, z * ((compact ? .12 : -.66) + lift) / projection[5]!, z);
+    if (this.modelReady) this.animation?.update(dt, this.lip.amplitude(snapshot), snapshot.state === 'playing' && !snapshot.muted && snapshot.volume > 0, snapshot.currentTime, this.lip.pose(snapshot));
     this.root?.classList.toggle('is-speaking', snapshot.state === 'playing' && !snapshot.muted && snapshot.volume > 0);
   }
 }

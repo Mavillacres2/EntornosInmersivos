@@ -1,3 +1,4 @@
+import { ROUND_REST_MS } from './RoundRest';
 export type StimulusType = "go" | "no-go";
 export type StimulusColor = "green" | "red";
 
@@ -106,7 +107,7 @@ export interface SessionResult {
 export const DEFAULT_GO_NO_GO_SESSION_CONFIG: GoNoGoSessionConfig = {
   practiceTrials: 8,
   countdownSeconds: 3,
-  restDurationMs: 12_000,
+  restDurationMs: ROUND_REST_MS,
   stimulusDurationMs: 1_200,
   interStimulusIntervalMs: 800,
   goProbability: 0.7,

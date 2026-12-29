@@ -1,3 +1,4 @@
+import { ROUND_REST_MS } from '../RoundRest';
 import {
   Color3,
   DynamicTexture,
@@ -136,10 +137,10 @@ export class VisualDiscriminationController {
     this.practiceTrials = this.scheduler.createPracticeTrials(this.config);
     this.state = "practice";
     this.telemetry?.onStateChange(this.state);
-    this.renderTextScreen("Practica", [
+    this.renderTextScreen("Práctica", [
       "Selecciona la cara diferente.",
-      "Durante la practica veras si acertaste.",
-      "Preparate."
+      "Te diré si acertaste.",
+      "¡Prepárate!"
     ]);
     this.itiTimeoutId = window.setTimeout(() => {
       this.itiTimeoutId = null;
@@ -179,11 +180,11 @@ export class VisualDiscriminationController {
     this.completeCurrentTrial();
     this.state = "practice-feedback";
     this.telemetry?.onStateChange(this.state);
-    this.renderTextScreen("Practica", [
+    this.renderTextScreen("Práctica", [
       correct
         ? "Correcto."
         : "Observa nuevamente: dos caras son iguales y una es diferente.",
-      `Ensayo ${this.currentPracticeIndex} de ${this.config.practiceTrials}.`
+      `Reto ${this.currentPracticeIndex} de ${this.config.practiceTrials}.`
     ]);
     this.itiTimeoutId = window.setTimeout(() => {
       this.itiTimeoutId = null;
@@ -199,10 +200,9 @@ export class VisualDiscriminationController {
     this.telemetry?.onStateChange(this.state);
     this.responseEnabled = false;
     this.trialFinished = true;
-    this.renderTextScreen("Practica finalizada", [
-      "Ahora comenzara la evaluacion.",
-      "Durante la prueba no se mostrara feedback.",
-      "Mantente atento al panel."
+    this.renderTextScreen("¡Ya sabes jugar!", [
+      "¡Ahora te toca!",
+      "Busca la cara diferente."
     ]);
     this.countdownTimeoutId = window.setTimeout(() => {
       this.countdownTimeoutId = null;
@@ -220,7 +220,7 @@ export class VisualDiscriminationController {
       return;
     }
 
-    this.renderTextScreen("Evaluacion", [
+    this.renderTextScreen("¡A jugar!", [
       "Comenzamos en",
       String(secondsRemaining)
     ]);
@@ -258,9 +258,8 @@ export class VisualDiscriminationController {
       blockNumber: block.blockIndex + 1,
       condition: block.blockType
     });
-    this.renderTextScreen(`Bloque ${blockIndex + 1}`, [
-      "Mira el panel y selecciona la cara diferente.",
-      "No se mostrara feedback durante la evaluacion."
+    this.renderTextScreen(`Ronda ${blockIndex + 1}`, [
+      this.config.inputMode === "reticle-click" ? "Haz clic en la cara diferente." : "Elige la cara diferente con 1, 2 o 3."
     ]);
     this.itiTimeoutId = window.setTimeout(() => {
       this.itiTimeoutId = null;
@@ -361,6 +360,8 @@ export class VisualDiscriminationController {
       responseTimestampMs: now,
       rtMs: now === null ? null : Math.max(0, now - this.stimulusOnsetMs),
       firstAimOnAnyFaceMs: this.firstAimOnAnyFaceMs,
+      distractorPlanned: this.currentTrial.shouldTriggerDistractor,
+      plannedDistractorOnsetMs: this.currentTrial.plannedDistractorOnsetMs,
       distractorActive: distractorEvent.distractorActive,
       distractorType: distractorEvent.distractorType,
       distractorId: distractorEvent.distractorId,
@@ -372,13 +373,16 @@ export class VisualDiscriminationController {
 
     void this.trialLogger.logTrial(log);
     this.telemetry?.onTrialEnd();
-    this.completeCurrentTrial();
+    const remainingMs = distractorEvent.actualOnsetOffsetMs === null ? 0 :
+      this.stimulusOnsetMs + distractorEvent.actualOnsetOffsetMs +
+      (distractorEvent.durationMs ?? 0) - performance.now();
+    this.completeCurrentTrial(remainingMs > 0);
     this.renderBlankTrial();
 
     this.itiTimeoutId = window.setTimeout(() => {
       this.itiTimeoutId = null;
       this.beginNextOfficialTrial();
-    }, this.getJitteredIti());
+    }, Math.max(this.getJitteredIti(), remainingMs));
     if (reason === "response" && selectedIndex !== null) this.visuals.select(selectedIndex, false);
   }
 
@@ -401,10 +405,16 @@ export class VisualDiscriminationController {
 
     this.state = "resting";
     this.telemetry?.onStateChange(this.state);
-    this.renderTextScreen("Muy bien", [
-      "Puedes descansar unos segundos.",
-      "Presiona 1 cuando estes listo para continuar."
-    ]);
+    const deadline = performance.now() + ROUND_REST_MS;
+    const tick = () => {
+      this.countdownTimeoutId = null;
+      if (this.state !== "resting") return;
+      const remaining = deadline - performance.now();
+      if (remaining <= 0) return this.startBlock(nextBlockIndex);
+      this.renderTextScreen("Descanso breve", [String(Math.ceil(remaining / 1000))]);
+      this.countdownTimeoutId = window.setTimeout(tick, Math.min(1000, remaining));
+    };
+    tick();
   }
 
   private async finishSession(): Promise<void> {
@@ -427,7 +437,7 @@ export class VisualDiscriminationController {
     this.telemetry?.onActivityResult(
       result as unknown as Record<string, unknown>
     );
-    this.renderResults(result);
+    this.renderResults();
     this.onFinished?.(result);
   }
 
@@ -478,7 +488,6 @@ export class VisualDiscriminationController {
 
     if (event.code === "Digit1" && this.state === "resting") {
       event.preventDefault();
-      this.startBlock(this.currentBlockIndex + 1);
       return;
     }
 
@@ -501,7 +510,7 @@ export class VisualDiscriminationController {
       return;
     }
 
-    this.distractorManager.playResponseCue();
+    if (this.state === "practice") this.distractorManager.playResponseCue();
     this.finishActiveTrial("response", selectedIndex);
   }
 
@@ -546,12 +555,12 @@ export class VisualDiscriminationController {
     return null;
   }
 
-  private completeCurrentTrial(): void {
+  private completeCurrentTrial(keepStartedCue = false): void {
     this.trialFinished = true;
     this.responseEnabled = false;
     this.clearResponseTimeout();
     this.removeAimObserver();
-    this.distractorManager.cancelTrialDistractor();
+    if (!keepStartedCue) this.distractorManager.cancelTrialDistractor();
     this.disposeHitBoxes();
     this.currentTrial = null;
     this.currentFaceSet = null;
@@ -578,7 +587,7 @@ export class VisualDiscriminationController {
       this.drawFace(context, face, FACE_X_POSITIONS[index], 520);
       context.fillStyle = "#dfe9e4";
       context.font = "700 34px Arial";
-      context.fillText(`CARA ${index + 1}`, FACE_X_POSITIONS[index], 840);
+
     });
     this.visuals.captureChoices(context, FACE_X_POSITIONS);
     texture.update();
@@ -595,18 +604,8 @@ export class VisualDiscriminationController {
     texture.update();
   }
 
-  private renderResults(result: VisualDiscriminationSessionResult): void {
-    const global = result.global;
-    const lines = [
-      `Aciertos: ${global.hits}   Errores: ${global.errors}   Omisiones: ${global.omissions}`,
-      `Precision: ${global.accuracy.toFixed(1)}%   RT medio: ${global.meanRtMs.toFixed(0)} ms`,
-      `RT mediano: ${global.medianRtMs.toFixed(0)} ms   Variabilidad: ${global.sdRtMs.toFixed(0)} ms`,
-      `Indice Experimental de Discriminacion: ${result.experimentalDiscriminationIndex.toFixed(1)}`,
-      "Resultados conductuales experimentales; no constituyen diagnostico clinico.",
-      "Presiona 1 para repetir. M vuelve al menu."
-    ];
-
-    this.renderTextScreen("Actividad completada", lines);
+  private renderResults(): void {
+    this.renderTextScreen("¡Lo lograste!", ["Terminaste el museo.", "Pulsa M para volver al menú."]);
   }
 
   private drawFace(
@@ -617,13 +616,47 @@ export class VisualDiscriminationController {
   ): void {
     context.save();
     context.translate(centerX, centerY);
-    context.strokeStyle = "#1f292c";
-    context.fillStyle = "#f1efe3";
-    context.lineWidth = 10;
+    const seed = Math.abs(this.currentFaceSet?.seed ?? 0);
+    const tones = [
+      ["#fff0d3","#f8ad76","#ec705c"], ["#ffdaa6","#d48151","#d95142"],
+      ["#e4a16a","#a45435","#ac3736"], ["#ffe3c8","#ee9771","#e35e65"]
+    ];
+    const [light, shade, blush] = tones[Math.floor(seed / 7) % tones.length]!;
+    const ink = "#372337";
+    context.lineJoin = "round";
+    context.lineCap = "round";
+    context.strokeStyle = ink;
+    context.lineWidth = 7;
+    const oval = (x:number,y:number,w:number,h:number,color:string,outline=false) => {
+      context.fillStyle=color;
+      context.beginPath();
+      context.ellipse(x,y,w,h,0,0,Math.PI*2);
+      context.fill();
+      if (outline) context.stroke();
+    };
+    oval(0,184,105,10,"#55364220");
+    for (const x of [-138,138]) {
+      oval(x,2,26,34,shade!,true);
+      oval(x,5,12,18,blush!);
+    }
+    const skin = context.createRadialGradient(-25,-38,48,0,0,178);
+    skin.addColorStop(0,light!);
+    skin.addColorStop(1,shade!);
+    context.fillStyle=skin;
     context.beginPath();
-    context.ellipse(0, 0, 140, 176, 0, 0, Math.PI * 2);
+    context.moveTo(0,-167);
+    context.bezierCurveTo(150,-167,155,-95,144,33);
+    context.bezierCurveTo(139,120,76,161,0,161);
+    context.bezierCurveTo(-76,161,-139,120,-144,33);
+    context.bezierCurveTo(-155,-95,-150,-167,0,-167);
     context.fill();
     context.stroke();
+    for (const side of [-1,1]) {
+      oval(side*97,28,30,16,blush+"90");
+      for (const [x,y] of [[83,23],[98,30],[109,20]] as const) oval(side*x,y,3,3,"#6c302977");
+    }
+    oval(0,13,14,9,"#93312c58");
+    oval(-3,8,6,3,"#fff3dd99");
     this.drawHair(context, face);
     this.drawEyes(context, face);
     this.drawEyebrows(context, face);
@@ -631,61 +664,89 @@ export class VisualDiscriminationController {
     context.restore();
   }
 
-  private drawHair(context: CanvasRenderingContext2D, face: FaceFeatures): void {
-    context.fillStyle = "#1f292c";
-
-    if (face.hair.style === "cap") {
-      context.beginPath();
-      context.ellipse(0, -118, 118, face.hair.height * 250, 0, Math.PI, 0);
-      context.fill();
-      return;
-    }
-
+  private drawHair(ctx: CanvasRenderingContext2D, face: FaceFeatures): void {
+    const colors = [["#9364dc","#432068"],["#25a6ad","#153a5e"],["#ed765c","#883053"],["#a55c42","#49283a"]];
+    const [light,dark] = colors[Math.abs(this.currentFaceSet?.seed ?? 0) % colors.length]!;
+    const hair = ctx.createLinearGradient(0,-196,0,-63);
+    hair.addColorStop(0,light!);
+    hair.addColorStop(1,dark!);
+    const crown = -186 - face.hair.height * 28;
+    ctx.fillStyle=hair;
+    ctx.lineWidth=7;
+    ctx.beginPath();
+    ctx.moveTo(-144,-38);
+    ctx.bezierCurveTo(-178,-156,-87,crown,0,crown);
+    ctx.bezierCurveTo(100,crown,173,-140,144,-38);
+    ctx.quadraticCurveTo(132,-78,125,-132);
     if (face.hair.style === "side") {
-      context.fillRect(-112, -132, 56, 120);
-      context.fillRect(-56, -154, 140, 42);
-      return;
+      ctx.quadraticCurveTo(75,-128,55,-151);
+      ctx.quadraticCurveTo(-15,-116,-125,-132);
+    } else if (face.hair.style === "short") {
+      for (let x=125;x>-125;x-=62.5) ctx.quadraticCurveTo(x-31.25,-108,x-62.5,-132);
+    } else {
+      ctx.quadraticCurveTo(0,-139,-125,-132);
     }
-
-    for (let index = 0; index < 7; index += 1) {
-      context.beginPath();
-      context.arc(-90 + index * 30, -130, face.hair.height * 110, Math.PI, 0);
-      context.fill();
-    }
+    ctx.quadraticCurveTo(-132,-78,-144,-38);
+    ctx.fill();
+    ctx.stroke();
+    ctx.save();
+    ctx.strokeStyle="#ffffff63";
+    ctx.lineWidth=9;
+    ctx.beginPath();
+    ctx.moveTo(-100,-149);
+    ctx.quadraticCurveTo(-72,-172,-38,-171);
+    ctx.moveTo(-17,-174);
+    ctx.lineTo(-9,-174);
+    ctx.stroke();
+    ctx.restore();
   }
 
-  private drawEyes(context: CanvasRenderingContext2D, face: FaceFeatures): void {
+  private drawEyes(ctx: CanvasRenderingContext2D, face: FaceFeatures): void {
     const spacing = face.eyes.spacing * 90;
-    const radius = face.eyes.size * 260;
-
-    [-spacing, spacing].forEach((xPosition) => {
-      context.fillStyle = "#1f292c";
-      context.beginPath();
-
-      if (face.eyes.shape === "wide") {
-        context.ellipse(xPosition, -38, radius * 1.32, radius * 0.7, 0, 0, Math.PI * 2);
-      } else if (face.eyes.shape === "sleepy") {
-        context.ellipse(xPosition, -34, radius * 1.15, radius * 0.45, 0, 0, Math.PI * 2);
-      } else {
-        context.arc(xPosition, -38, radius, 0, Math.PI * 2);
+    const radius = face.eyes.size * 240;
+    const shape = face.eyes.shape;
+    const w = radius * (shape === "round" ? 1 : 1.18);
+    const h = radius * (shape === "sleepy" ? .57 : shape === "wide" ? .75 : 1);
+    for (const x of [-spacing,spacing]) {
+      ctx.save();
+      ctx.translate(x,-28);
+      ctx.beginPath();
+      ctx.ellipse(0,0,w,h,0,0,Math.PI*2);
+      ctx.fillStyle="#fffaf2";
+      ctx.fill();
+      ctx.lineWidth=5;
+      ctx.stroke();
+      ctx.clip();
+      const iris = ctx.createLinearGradient(0,-h,0,h);
+      iris.addColorStop(0,"#251c38");
+      iris.addColorStop(.58,"#392944");
+      iris.addColorStop(1,"#a76041");
+      ctx.fillStyle=iris;
+      ctx.beginPath();
+      ctx.arc(0,0,radius*.83,0,2*Math.PI);
+      ctx.fill();
+      for (const [dx,dy,r,color] of [[0,0,16,"#251c32"],[-9,-8,7,"white"],[10,6,3,"#fff4cc"]] as const) {
+        ctx.fillStyle=color;
+        ctx.beginPath();
+        ctx.arc(dx,dy,r,0,2*Math.PI);
+        ctx.fill();
       }
-
-      context.fill();
-    });
+      ctx.restore();
+    }
   }
 
   private drawEyebrows(context: CanvasRenderingContext2D, face: FaceFeatures): void {
-    const spacing = face.eyes.spacing * 90;
+    const spacing = face.eyes.spacing * 84;
     const y = -face.eyebrows.height * 120;
 
-    context.strokeStyle = "#1f292c";
+    context.strokeStyle = "#372337";
     context.lineWidth = face.eyebrows.thickness * 300;
     [-spacing, spacing].forEach((xPosition, index) => {
       const direction = index === 0 ? -1 : 1;
 
       context.beginPath();
       context.moveTo(xPosition - 38, y + direction * face.eyebrows.tilt * 48);
-      context.lineTo(xPosition + 38, y - direction * face.eyebrows.tilt * 48);
+      context.quadraticCurveTo(xPosition, y - 7, xPosition + 38, y - direction * face.eyebrows.tilt * 48);
       context.stroke();
     });
   }
@@ -694,7 +755,7 @@ export class VisualDiscriminationController {
     const width = face.mouth.width * 210;
     const curve = face.mouth.curve === "smile" ? 60 : face.mouth.curve === "frown" ? -50 : 0;
 
-    context.strokeStyle = "#1f292c";
+    context.strokeStyle = "#372337";
     context.lineWidth = 10;
     context.beginPath();
     context.moveTo(-width / 2, 72);

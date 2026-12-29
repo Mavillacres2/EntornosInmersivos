@@ -92,6 +92,13 @@ export class AnalysisService {
       throw new ApiError(404, "Sesion no encontrada");
     }
 
+    if (session.status === "active") {
+      const [samples, events] = await Promise.all([
+        this.repository.getSamplesForSummary(sessionId),
+        this.repository.getEventsForSummary(sessionId)
+      ]);
+      return { ...session, summary: buildSessionSummary(sessionId, samples, events), provisional: true };
+    }
     return session;
   }
 
