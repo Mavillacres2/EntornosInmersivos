@@ -16,7 +16,7 @@ export class BlinkFeatureExtractor {
 
   extract(left: number | null, right: number | null, timestamp: number):
     { eyes: EyeMetrics | null; events: BlinkEvent[] } {
-    if (left === null || right === null || !Number.isFinite(left) || !Number.isFinite(right) ||
+    if (!Number.isFinite(timestamp) || timestamp < 0 || left === null || right === null || !Number.isFinite(left) || !Number.isFinite(right) ||
         left < 0 || left > 1 || right < 0 || right > 1) {
       this.markUnavailable();
       return { eyes: null, events: [] };
@@ -24,6 +24,7 @@ export class BlinkFeatureExtractor {
     const gap = this.lastTime === null ? null : timestamp - this.lastTime;
     if (gap !== null && (gap <= 0 || gap > VISION_CONFIG.blinkMaxSampleGapMs)) {
       this.markUnavailable();
+      if (gap <= 0) return { eyes:null, events:[] };
     } else if (gap !== null) {
       this.observedMs += gap;
     }
@@ -52,16 +53,21 @@ export class BlinkFeatureExtractor {
       }
     }
     const events: BlinkEvent[] = [];
-    if (this.pending && this.states.left.start === null && this.states.right.start === null) {
+    const overlaps = this.pending && [this.states.left, this.states.right].some(
+      state => state.start !== null && state.start < this.pending!.end
+    );
+    if (this.pending && !overlaps) {
       const p = this.pending;
       const event: BlinkEvent = { timestamp: p.end, startTime: p.start, endTime: p.end,
         durationMs: p.end - p.start, eye: p.left && p.right ? "both" : p.left ? "left" : "right" };
-      events.push(event);
-      this.count++;
-      if (p.left) this.leftCount++;
-      if (p.right) this.rightCount++;
-      this.durationTotal += event.durationMs;
       this.pending = null;
+      if (event.durationMs <= VISION_CONFIG.blinkMaxDurationMs) {
+        events.push(event);
+        this.count++;
+        if (p.left) this.leftCount++;
+        if (p.right) this.rightCount++;
+        this.durationTotal += event.durationMs;
+      }
     }
     return { events, eyes: {
       timestampMs: timestamp, leftOpen: 1 - left, rightOpen: 1 - right,

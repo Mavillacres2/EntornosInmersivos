@@ -1,5 +1,5 @@
 {
-  "version": "es-MX-v5",
+  "version": "es-MX-v6",
   "voice": "Microsoft Sabina Desktop",
   "locale": "es-MX",
   "rate": 1,
@@ -15,7 +15,7 @@
       "id": "classroom-demo",
       "state": "DEMONSTRATING",
       "title": "Verde o rojo",
-      "text": "Cuando veas verde, pulsa espacio. Si ves rojo, espera."
+      "text": "Busca la tecla larga de abajo. Se llama espacio. Si ves verde, púlsala una vez. Si ves rojo, espera sin pulsar."
     }
   ],
   "space": [
@@ -29,7 +29,7 @@
       "id": "space-demo",
       "state": "DEMONSTRATING",
       "title": "Busca la X",
-      "text": "Si aparece la equis, pulsa espacio. Con cualquier otra letra, espera."
+      "text": "Busca la letra equis. Cuando aparezca, pulsa una vez la tecla larga de espacio. Si ves otra letra, espera sin pulsar."
     }
   ],
   "museum": [
@@ -43,7 +43,7 @@
       "id": "museum-demo",
       "state": "DEMONSTRATING",
       "title": "Observa, compara y elige",
-      "text": "Estas dos caras sonríen. Elige la que tiene la boca hacia abajo."
+      "text": "Mira las tres caras. Dos son iguales. Haz clic en la cara diferente. Puede estar en cualquier lugar."
     }
   ]
 }

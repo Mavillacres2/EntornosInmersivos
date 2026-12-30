@@ -1,5 +1,5 @@
 import { expect, it } from "vitest";
-import { cognitiveIndicators, distractorStarts } from "./ResultIndicators";
+import { trialLinkage, recordedBlinks, performanceByRound, cognitiveIndicators, distractorStarts } from "./ResultIndicators";
 
 it("incluye los rechazos del CPT sin asignarles tiempo", () => {
   const values = Object.fromEntries(cognitiveIndicators("cpt", {
@@ -94,4 +94,36 @@ it("separa el inicio audiovisual de la ronda combinada y excluye otras rondas",(
   expect(values["Combinada · aciertos con inicio audiovisual"]).toBe(1);
   expect(values["Combinada · sin inicio"]).toBe(1);
   expect(values["Combinada · aciertos sin inicio"]).toBe(0);
+});
+
+it("calcula CV poblacional solo con tiempos válidos de aciertos y separa las rondas", () => {
+  const result = {trials:[300,500,100].map((reactionTimeMs,i)=>({
+    blockNumber: i === 2 ? 2 : 1, condition:"visual", correct:true, stimulusType:"go",
+    commissionError:false, omission:false, reactionTimeMs
+  }))};
+  expect(performanceByRound("go-no-go",result,1,"visual")).toMatchObject({cv:25,median:400,hits:2,total:2});
+  expect(performanceByRound("go-no-go",result,2,"visual")?.cv).toBeNull();
+  expect(performanceByRound("go-no-go",result,1,"combined")).toBeNull();
+});
+
+it("distingue selección, omisión y espera sin inventar tiempos", () => {
+  const museum = {trials:[true,false].map(isOmission=>({blockIndex:0,blockType:"none",isCorrect:false,isOmission}))};
+  expect(performanceByRound("visual-discrimination",museum,1,"none")).toMatchObject({errors:1,omissions:1,cv:null});
+  const cpt = {trials:[{blockNumber:2,condition:"visual",hit:false,correctRejection:true,reactionTimeMs:300}]};
+  expect(performanceByRound("cpt",cpt,2,"visual")).toMatchObject({hits:1,median:null,cv:null,errors:null});
+});
+
+it("excluye cierres de práctica e intentos interrumpidos y cuenta un bilateral una sola vez", () => {
+  const e = {type:"BLINK",scenarioId:"classroom",blockNumber:1,activityState:"running-block",elapsedMs:100,details:{eye:"both",durationMs:150}};
+  expect(recordedBlinks([e,{...e,activityState:"practice"},{...e,attemptId:"x"},{...e,details:{eye:"left"}}],[{attemptId:"x"}]))
+    .toEqual({total:2,bilateral:1,timed:1,mean:150});
+});
+
+it("vincula por intento sin completar faltantes con muestras de otro intento", () => {
+  const key = {activityId:"cpt",scenarioId:"space-station",attemptId:"a"};
+  const item = {...key,completedAt:"",result:{trials:[1,2,3].map(globalTrialNumber=>({globalTrialNumber}))}};
+  const groups = [{...key,linked:[1,3],withHead:[1]},{...key,attemptId:"b",linked:[2],withHead:[2]}];
+  expect(trialLinkage(item,groups,[])).toEqual({total:3,linked:2,withHead:1,missing:[2]});
+  expect(trialLinkage(item,groups,[{attemptId:"a"}])).toBeNull();
+  expect(trialLinkage(item,[],[])).toBeNull();
 });

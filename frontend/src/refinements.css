@@ -1,0 +1,108 @@
+@media screen {
+  #specialistApp { font-family:"Segoe UI",system-ui,sans-serif; color:#17394a; }
+  #specialistApp .specialistWorkspace { background:linear-gradient(155deg,#edf5f5,#f8fafc 55%); }
+  #specialistApp .specialistTopbar { background:transparent; border:0; padding-bottom:0; }
+  #specialistApp .specialistTopbar h1 { font-size:clamp(24px,2vw,32px); letter-spacing:-.035em; margin:4px 0; }
+  #specialistApp .specialistTopbar .specialistEyebrow { display:none; }
+  #specialistApp .specialistSidebar { background:#fff; border:0; box-shadow:4px 0 24px #11283908; }
+  #specialistApp .specialistNav button[aria-current=page] { background:#11665f; color:white; border-radius:14px; }
+  #specialistApp .specialistNav button[aria-current=page]::before { display:none; }
+  #specialistApp .applicationLogout { color:#455e6c; background:#eff4f6; }
+  #specialistApp .v1Hero { background:linear-gradient(115deg,#10334a,#0a3039); border:none; box-shadow:0 12px 30px #113d4a17; }
+  #specialistApp .v1Hero h2 { color:white; font-size:clamp(26px,2.6vw,40px); margin:10px 0 16px; }
+  #specialistApp .v1Hero p { color:#d4e5ed; line-height:1.55; }
+  #specialistApp .v1Hero .specialistEyebrow { color:#87e5cd; letter-spacing:.08em; }
+  #specialistApp .v1Hero .cognitiveVisual { background:transparent; mask-image:linear-gradient(to right,transparent,#000 25%); }
+  #specialistApp .heroActions { display:flex; gap:10px; flex-wrap:wrap; margin-top:24px; }
+  #specialistApp .heroActions button { margin:0; min-height:46px; font-size:15px; border-radius:12px; padding:12px 18px; cursor:pointer; }
+  #specialistApp .heroActions .primaryAction { color:#073a40; background:#91eed6; border:1px solid transparent; }
+  #specialistApp .heroActions .secondaryAction { color:white; background:transparent; border:1px solid #83aab7; }
+  #specialistApp .heroActions button:hover { box-shadow:0 0 0 3px #fff5; }
+  #specialistApp .processSteps, #specialistApp .evaluationProgress, #evaluationSetup .setupSteps {
+    background:white; border:0; border-radius:18px; padding:14px; gap:10px;
+  }
+  #specialistApp .processStep, #specialistApp .evaluationProgress li, #evaluationSetup .setupSteps li {
+    border:0; background:transparent; box-shadow:none; padding:8px;
+  }
+  #specialistApp .processStep h3, #specialistApp .v1InfoGrid h3 { margin:4px 0 6px; }
+  #specialistApp .v1InfoGrid { display:block; margin:24px 0; }
+  #specialistApp .v1InfoGrid article { display:grid; grid-template-columns:auto 1fr; align-items:center; gap:2px 16px; border:none; padding:14px 4px; background:transparent; }
+  #specialistApp .v1InfoGrid .v1InfoIcon { grid-row:1/3; }
+  #specialistApp .v1InfoGrid p { margin:0; line-height:1.45; }
+  #specialistApp :is(.v1SessionCard,.v1SessionAside,.sessionFilters,.sessionTableWrap), #evaluationSetup .cameraSetupPanel {
+    border-radius:18px; border:0; box-shadow:0 4px 18px #0c364509;
+  }
+  #specialistApp .v1SessionAside { background:#e1efed; }
+  #specialistApp .v1SessionAside p { margin:10px 0 20px; }
+  #specialistApp .v1SessionCard h2 { margin:10px 0; }
+  #specialistApp .sessionFilters { background:white; grid-template-columns:repeat(auto-fit,minmax(min(160px,100%),1fr)); }
+  #specialistApp .sessionFilters :is(input,select) { background:#f4f8fa; border:1px solid #d8e5e8; border-radius:10px; width:100%; min-width:0; }
+  #specialistApp .sessionTable :is(th,td) { border:0; padding:14px 12px; }
+  #specialistApp .sessionTable thead th { background:#e6f1f2; color:#234b59; }
+  #specialistApp .sessionTable tbody tr:nth-child(even) { background:#f6f9fb; }
+  #specialistApp .sessionTable tbody tr:hover { background:#e6f7f3; }
+  #specialistApp .sessionTable .tableAction { background:#e1f3ef; color:#10574e; }
+  #specialistApp .metricGrid { background:#fff; border-radius:18px; padding:12px; gap:2px; }
+  #specialistApp .metricCard { border:0; }
+  #specialistApp .metricCard strong { color:#146761; font-size:23px; }
+  #specialistApp .eyeSummary { background:#eff5fb; color:#294d69; border-radius:12px; line-height:1.55; font-size:14px; padding:12px 16px; }
+  .applicationLogin .applicationLoginCard { border:0; border-radius:26px; box-shadow:0 24px 65px #0a374320; }
+  .applicationLogin .applicationLoginSubmit, #evaluationSetup .setupToolbar button, #scenarioSelector .scenarioCardAction { border-radius:14px; }
+  #evaluationSetup .setupShell { background:#f4f8fa; }
+  #evaluationSetup .cameraSetupPanel { background:white; padding:16px; }
+  #scenarioSelector .scenarioCard { border-radius:24px; box-shadow:0 12px 25px #132f481c; }
+  .menuHost .hostMessage,.flowShade .flowDialog { border-radius:24px; box-shadow:0 20px 48px #14384c24; }
+  #specialistApp button:focus-visible { outline:3px solid #248dcc; outline-offset:3px; }
+  @media (max-width:760px) {
+    #specialistApp .v1Hero .heroContent { padding:24px; }
+    #specialistApp .v1Hero .cognitiveVisual { display:none; }
+    #specialistApp .v1Hero, #specialistApp .v1SessionGrid { grid-template-columns:1fr; }
+    #specialistApp .processSteps { grid-template-columns:1fr; }
+    #specialistApp .sessionFilters { grid-template-columns:1fr; }
+  }
+}
+.taskComparison { min-width:0; margin:18px 0; }
+.taskComparison h4 { margin-bottom:6px; }
+.taskComparison p { font-size:14px; line-height:1.5; }
+.taskComparison summary { padding:14px; color:#115e58; cursor:pointer; background:#edf6f5; border-radius:10px; margin:6px 0; font-weight:650; }
+.taskComparison meter { accent-color:#16786e; width:56px; }
+.taskComparison table { white-space:nowrap; font-variant-numeric:tabular-nums; }
+.taskComparison tbody th { text-align:left; }
+@media print {
+  .taskComparison details::details-content { content-visibility:visible; display:block; }
+  .taskComparison details { break-inside:avoid; }
+  .taskComparison meter { display:none; }
+  .taskComparison table { white-space:normal; }
+}
+.linkAudit { margin:12px 0; padding:12px 16px; background:#f3f7fa; border-radius:12px; }
+.linkAudit summary { font-weight:650; color:#144d65; cursor:pointer; }
+.linkAudit p { font-size:14px; line-height:1.5; margin:8px 0; }
+@media print { .linkAudit::details-content { content-visibility:visible; display:block; } }
+
+.researchView { min-width:0; }
+.researchView .sessionTableWrap { overflow:auto; max-width:100%; }
+.researchView .sessionTable { white-space:nowrap; font-variant-numeric:tabular-nums; }
+.researchView .sessionTable :is(th,td):first-child { position:sticky; left:0; background:white; }
+.researchView .sessionTable :is(th,td):is(:nth-child(2),:nth-child(6)) { display:none; }
+.researchView p { line-height:1.6; margin:14px 0; }
+.researchView [role=status] { font-weight:650; color:#145c59; }
+.researchView nav { flex-wrap:wrap; }
+
+.participantDirectory input, .participantDirectory details {
+  background: white; color: #12384b; border: 1px solid #d6e5ea; border-radius: 14px; padding: 1rem;
+}
+.participantDirectory input { display:block; margin-top: .5rem; width:min(100%, 28rem); }
+.participantDirectory details { margin-bottom: .65rem; }
+.participantDirectory summary { cursor:pointer; font-weight:700; }
+.participantDirectory button { display:block; margin-top:.7rem; color:#105e59; background:#edf8f6; border:none; border-radius:10px; cursor:pointer; padding:.75rem; }
+#specialistApp .specialistNav .navLabel { white-space:normal; text-align:left; line-height:1.25; }
+.cameraSetupPanel :is(#upperCameraStatus,#fullCameraStatus) { padding:.55rem .9rem; border-radius:16px; font-weight:700; line-height:1.3; }
+.cameraSetupPanel :is(#upperCameraStatus,#fullCameraStatus)[data-tone=success] { background:#d9f8e8; color:#07563c; border:1px solid #8ad7b3; }
+.cameraSetupPanel :is(#upperCameraStatus,#fullCameraStatus)[data-tone=warning] { background:#ffedd1; color:#833b08; border:1px solid #f5b873; }
+.cameraSetupPanel :is(#upperCameraStatus,#fullCameraStatus)[data-tone=danger] { background:#ffe2e4; color:#922139; border:1px solid #ef9fac; }
+.studyDimensions { display:grid; grid-template-columns:repeat(auto-fit,minmax(min(240px,100%),1fr)); gap:14px; margin:18px 0; }
+.studyDimensions h3 { grid-column:1/-1; margin:0; }
+.studyDimensions article { padding:18px; border-radius:15px; color:#133b51; background:#edf7fc; }
+.studyDimensions article:nth-of-type(2) { background:#f1edfc; }
+.studyDimensions article:nth-of-type(3) { background:#e4f6f1; }
+.studyDimensions p { line-height:1.5; margin:.5rem 0 0; }

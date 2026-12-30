@@ -55,7 +55,7 @@ export const ANALYSIS_CONFIG: AnalysisConfig = {
       "https://storage.googleapis.com/mediapipe-models/face_landmarker/face_landmarker/float16/1/face_landmarker.task",
     upperPoseModelUrl:
       import.meta.env.VITE_MEDIAPIPE_UPPER_POSE_MODEL_URL ??
-      "https://storage.googleapis.com/mediapipe-models/pose_landmarker/pose_landmarker_lite/float16/1/pose_landmarker_lite.task",
+      "https://storage.googleapis.com/mediapipe-models/pose_landmarker/pose_landmarker_full/float16/1/pose_landmarker_full.task",
     fullBodyPoseModelUrl:
       import.meta.env.VITE_MEDIAPIPE_FULL_POSE_MODEL_URL ??
       "https://storage.googleapis.com/mediapipe-models/pose_landmarker/pose_landmarker_full/float16/1/pose_landmarker_full.task",
@@ -94,6 +94,7 @@ export const VISION_CONFIG = {
   handednessConfidence: 0.7,
   blinkCloseThreshold: 0.55,
   blinkOpenThreshold: 0.3,
+  faceRefreshMs: 60,
   blinkMinDurationMs: 60,
   blinkMaxDurationMs: 600,
   blinkMaxSampleGapMs: 180,

@@ -70,7 +70,7 @@ describe("DataSyncManager", () => {
     adapter.setScenario("space-station", "cpt");
     expect(await manager.flushFinal()).toBe(true);
     expect(sendBehaviorBatch.mock.calls[0]?.[1][0]).toMatchObject({
-      scenarioId: "classroom", activityId: "go-no-go", trunkSource: "upper-camera",
+      scenarioId: "classroom", activityId: "go-no-go", trunkSource: "body-camera",
       vision: { face: { timestampMs: 100 } }
     });
     manager.dispose();

@@ -6,6 +6,7 @@ export interface ActivityBlockTelemetry {
 }
 
 export interface ActivityTrialTelemetry {
+  onsetMs?: number;
   trialNumber: number;
   globalTrialNumber: number;
   stimulusId: string | null;
@@ -31,6 +32,7 @@ export interface ActivityTelemetrySink {
 }
 
 export type ActivityAdapterEvent =
+  | { type: "trial"; phase: "TRIAL_STARTED" | "TRIAL_ENDED"; context: ActivityContext; globalTrialNumber: number }
   | {
       type: "distractor";
       context: ActivityContext;
@@ -139,8 +141,14 @@ export class ActivityContextAdapter {
         this.globalTrialNumber = trial.globalTrialNumber;
         this.stimulusId = trial.stimulusId;
         this.stimulusType = trial.stimulusType;
+        if (this.activityState === "running-block") {
+          this.emit({type:"trial",phase:"TRIAL_STARTED",context:this.getContext(trial.onsetMs),globalTrialNumber:trial.globalTrialNumber});
+        }
       },
       onTrialEnd: () => {
+        if (current() && this.activityState === "running-block" && this.globalTrialNumber !== null) {
+          this.emit({type:"trial",phase:"TRIAL_ENDED",context:this.getContext(),globalTrialNumber:this.globalTrialNumber});
+        }
         if (!current()) {
           return;
         }

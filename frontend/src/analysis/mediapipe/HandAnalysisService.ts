@@ -39,11 +39,13 @@ export class HandAnalysisService {
       result.landmarks.forEach((points, index) => {
         const category = result.handedness[index]?.[0];
         if (!category || !Number.isFinite(category.score) || category.score < VISION_CONFIG.handednessConfidence || points.length !== 21 ||
-          points.some(p => ![p.x, p.y, p.z].every(Number.isFinite) || p.x < 0 || p.x > 1 || p.y < 0 || p.y > 1)) return;
+          points.some(p => ![p.x, p.y, p.z].every(Number.isFinite))) return;
+        const inside = points.map(p => p.x >= 0 && p.x <= 1 && p.y >= 0 && p.y <= 1);
+        if (![0,5,9,13,17].every(i => inside[i])) return;
         const side = category.categoryName === "Left" ? "left" : category.categoryName === "Right" ? "right" : null;
         if (!side) return;
         const hand: HandDetection = { side, handednessConfidence: category.score,
-          landmarks: points.map(p => ({ x: p.x, y: p.y, z: p.z, visibility: 1 })) };
+          landmarks: points.map((p,i) => ({ x: p.x, y: p.y, z: p.z, visibility: inside[i] ? 1 : 0 })) };
         const existing = hands.findIndex(h => h.side === side);
         if (existing < 0) hands.push(hand);
         else if (hands[existing].handednessConfidence < category.score) hands[existing] = hand;

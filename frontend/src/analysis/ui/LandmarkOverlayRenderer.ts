@@ -57,7 +57,7 @@ export function drawLandmarks(
   context.strokeStyle = "#43d8ee";
 
   POSE_CONNECTIONS.forEach(([fromIndex, toIndex]) => {
-    if (viewport.upperBodyOnly && (fromIndex > 24 || toIndex > 24)) return;
+    if (viewport.upperBodyOnly && (fromIndex > 16 || toIndex > 16)) return;
     const from = pose?.[fromIndex];
     const to = pose?.[toIndex];
 
@@ -69,6 +69,18 @@ export function drawLandmarks(
     const end = mapPoint(to);
 
     context.beginPath();
+    if (viewport.upperBodyOnly && fromIndex === 11 && toIndex === 12 && typeof context.setLineDash === "function") {
+      context.save();
+      context.setLineDash([4 * displayScale, 5 * displayScale]);
+      context.strokeStyle = "rgba(255,255,255,.8)";
+      context.lineWidth = displayScale;
+      const middle = (start.y + end.y) / 2;
+      context.moveTo(start.x, middle);
+      context.lineTo(end.x, middle);
+      context.stroke();
+      context.restore();
+      context.beginPath();
+    }
     context.moveTo(start.x, start.y);
     context.lineTo(end.x, end.y);
     context.stroke();
@@ -76,7 +88,7 @@ export function drawLandmarks(
 
   context.fillStyle = "#f6c453";
   pose?.forEach((point, index) => {
-    if (viewport.upperBodyOnly && ![7, 8, 11, 12, 13, 14, 15, 16, 23, 24].includes(index)) return;
+    if (viewport.upperBodyOnly && ![7, 8, 11, 12, 13, 14, 15, 16].includes(index)) return;
     if (!isVisibleLandmark(point)) {
       return;
     }
@@ -120,6 +132,7 @@ export function drawLandmarks(
     connections(hand.landmarks, HandLandmarker.HAND_CONNECTIONS, "#e2bf75");
     context.fillStyle = "#e2bf75";
     hand.landmarks.forEach(p => {
+      if (!isVisibleLandmark(p)) return;
       const m = mapPoint(p); context.beginPath(); context.arc(m.x, m.y, 2 * displayScale, 0, Math.PI * 2); context.fill();
     });
   }

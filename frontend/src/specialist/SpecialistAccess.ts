@@ -30,7 +30,7 @@ export class SpecialistAccess {
             form.addEventListener('submit', event => { event.preventDefault(); const input = form.querySelector<HTMLInputElement>('input[name=password]')!, button = form.querySelector('button')!; button.disabled = true; void this.request('login', { username: form.querySelector<HTMLInputElement>('input[name=username]')!.value, password: input.value }).then(() => renderContent()).catch(error => { form.querySelector('[role=status]')!.textContent = error instanceof Error ? error.message : 'No se pudo verificar el acceso.'; }).finally(() => { input.value = ''; button.disabled = false; }); });
             wrapper.append(form);
         };
-        const renderContent = () => { wrapper.replaceChildren(); const logout = document.createElement('button'); logout.className = 'secondaryAction'; logout.textContent = 'Bloquear acceso'; logout.addEventListener('click', () => { logout.disabled = true; void this.lock().then(renderLogin).catch(() => { logout.disabled = false; logout.textContent = 'No se pudo bloquear. Reintentar'; }); }); wrapper.append(logout, onAuthorized()); };
+        const renderContent = () => wrapper.replaceChildren(onAuthorized());
         renderLogin();
         void this.request('session').then(result => { if (result.authorized && wrapper.isConnected)
             renderContent(); }).catch(() => { });

@@ -78,7 +78,7 @@ export class CPTVisuals {
       if (title === "Busca la letra") {
         this.instructionTile(ctx,285,340,this.target,"Presiona ESPACIO");
         this.instructionTile(ctx,1090,340,"A · B · C","Con otras letras, espera");
-        this.key(ctx,"ESPACIO para practicar",1024,860,850);
+        this.key(ctx,"Pulsa la tecla larga ESPACIO para practicar",1024,860,1400);
       } else {
         ctx.fillStyle = "#e6f6fc";ctx.font = "500 64px Arial";
         lines.flatMap(line=>wrapActivityText(ctx,line,1690)).slice(0,6)

@@ -21,6 +21,26 @@ function setup(){
 afterEach(()=>{vi.useRealTimers();vi.unstubAllGlobals();});
 
 describe("asynchronous analysis lifecycle",()=>{
+  it("guarda una lectura nueva del ensayo aunque no venza el intervalo de almacenamiento",async()=>{
+    const t=setup();
+    Object.assign(t.video,{currentTime:1,readyState:4,paused:false});
+    Object.assign(t.media,{analyzeFullBody:vi.fn(async()=>{throw new Error("sin CAM2");})});
+    const sink=t.adapter.createTelemetrySink("classroom","go-no-go");
+    sink.onStateChange("running-block");
+    t.manager.start();
+    const pose=Array.from({length:17},(_,i)=>({x:i===11?.3:.6,y:.5,z:0,visibility:1}));
+    t.resolve({...t.frame,poseLandmarks:pose,poseUpdated:true,poseQuality:"good"});
+    t.fire(1000);
+    await vi.waitFor(()=>expect(t.callbacks.size).toBe(1));
+    t.fire(1010);
+    await vi.waitFor(()=>expect(t.callbacks.size).toBe(1));
+    sink.onTrialStart({trialNumber:1,globalTrialNumber:1,onsetMs:1060,stimulusId:"X",stimulusType:"target"});
+    Object.assign(t.video,{currentTime:2});
+    t.fire(1090);
+    await vi.waitFor(()=>expect(t.callbacks.size).toBe(1));
+    expect(t.sink.recordFeatures.mock.calls.at(-1)?.[1]).toMatchObject({globalTrialNumber:1,elapsedSessionTimeMs:1090});
+    t.manager.stop();
+  });
   it("CAM1 descarta fotogramas congelados, registra el fallo y vuelve a medir con video nuevo", async () => {
     const test = setup();
     const video = Object.assign(test.video, { currentTime: 1, readyState: 4, paused: false, play: vi.fn(async () => {}) });
@@ -64,6 +84,35 @@ describe("asynchronous analysis lifecycle",()=>{
     expect(test.sink.recordFeatures.mock.calls.at(-1)?.[0].trunk.movementMagnitude).toBeNull();
     test.manager.stop();
   });
+  it("distingue CAM2 completa, pies recortados y video congelado", async () => {
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout", "performance"] });
+    vi.stubGlobal("window", { requestAnimationFrame: (callback: FrameRequestCallback) => setTimeout(() => callback(performance.now()), 16) });
+    vi.stubGlobal("HTMLMediaElement", { HAVE_CURRENT_DATA: 2 });
+    let frozen = false;
+    const video = { readyState: 2, videoWidth: 640, videoHeight: 480, paused: false,
+      get currentTime() { return frozen ? 0 : performance.now() / 1000; },
+      srcObject: { active: true, getVideoTracks: () => [{ readyState: "live" }] } };
+    const pose = Array.from({ length: 33 }, () => ({ x: 0.5, y: 0.5, z: 0, visibility: 1 }));
+    let count = 0;
+    const media = { initialize: async () => {}, resetBodyAnalysis() {}, resetUpperBodyAnalysis() {},
+      analyzeFullBody: async () => ({ diagnostics: {}, hands: [], poseLandmarks: pose,
+        poseUpdated: ++count % 2 === 1, requiredLandmarksVisible: pose[31]!.y <= 1 && pose[15]!.visibility > 0 }) };
+    const manager = new BehaviorTrackingManager(ANALYSIS_CONFIG,
+      { getStatus: () => ({ fullBody: {}, devices: [] }), getVideoElement: (role: string) => role === "full-body" ? video : { readyState: 0 } } as never,
+      media as never, {} as never, new ActivityContextAdapter());
+    const check = async () => {
+      const pending = manager.checkCameraPosition();
+      await vi.advanceTimersByTimeAsync(1200);
+      return (await pending).fullBody;
+    };
+    expect(await check()).toMatchObject({ adequate: true, message: expect.stringContaining("4 de 4") });
+    pose[15]!.visibility = 0;
+    expect(await check()).toMatchObject({ adequate: true, message: expect.stringContaining("muñecas") });
+    pose[31]!.y = 1.2;
+    expect(await check()).toMatchObject({ adequate: false, message: expect.stringContaining("pies") });
+    frozen = true;
+    expect(await check()).toMatchObject({ adequate: false, message: expect.stringContaining("lecturas nuevas") });
+  });
   it("comprueba y calibra solo CAM1 sin solicitar inferencias ni datos de CAM2", async () => {
     vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout", "performance"] });
     vi.stubGlobal("window", {
@@ -87,7 +136,7 @@ describe("asynchronous analysis lifecycle",()=>{
       media as never, sink as never, new ActivityContextAdapter());
     const collapsed = manager.checkCameraPosition();
     await vi.advanceTimersByTimeAsync(1200);
-    expect((await collapsed).hipCoverage?.visible).toBe(0);
+    expect((await collapsed).upperBody.adequate).toBe(true);
     media.analyzeUpperBody.mockClear();
     frame.poseLandmarks![11]!.x = 0.35;
     frame.poseLandmarks![12]!.x = 0.65;
@@ -98,11 +147,11 @@ describe("asynchronous analysis lifecycle",()=>{
     expect(await check).toMatchObject({ upperBody: { adequate: true, quality: "good" },
       fullBody: { adequate: false, quality: "unavailable" } });
     expect(media.analyzeUpperBody).toHaveBeenCalledTimes(8);
-    expect((await check).upperBody.message).toContain("caderas visibles");
+    expect((await check).upperBody.message).toContain("hombros visibles");
     frame.poseLandmarks![23]!.y = 1.2;
     const partial = manager.checkCameraPosition();
     await vi.advanceTimersByTimeAsync(1200);
-    expect((await partial).upperBody).toMatchObject({adequate:true,message:expect.stringContaining("medición parcial")});
+    expect((await partial).upperBody).toMatchObject({adequate:true,message:expect.stringContaining("hombros visibles")});
     frame.poseLandmarks![23]!.y = 0.8;
     const calibration = manager.calibrateHead();
     await vi.advanceTimersByTimeAsync(3100);

@@ -46,9 +46,10 @@ describe("ActivityContextAdapter", () => {
       elapsedSessionTimeMs: 300
     });
     expect(ended.distractorActive).toBe(false);
-    expect(listener).toHaveBeenCalledOnce();
+    expect(listener.mock.calls.map(([event])=>event.type)).toEqual(["trial","distractor"]);
 
     telemetry.onTrialEnd();
+    expect(listener.mock.calls.at(-1)?.[0]).toMatchObject({phase:"TRIAL_ENDED",globalTrialNumber:19,context:{trialNumber:4}});
     expect(adapter.getContext(1700)).toMatchObject({
       trialNumber: null,
       globalTrialNumber: null,
@@ -56,4 +57,24 @@ describe("ActivityContextAdapter", () => {
       stimulusType: null
     });
   });
+});
+
+it.each([100,5.9,106.7,50.1,102.8])("conserva los límites de un ensayo de %s ms sin muestras", duration=>{
+  const adapter=new ActivityContextAdapter();
+  adapter.startSession("id",1000);
+  adapter.setScenario("classroom","go-no-go","attempt");
+  const listener=vi.fn();
+  adapter.onEvent(listener);
+  const sink=adapter.createTelemetrySink("classroom","go-no-go");
+  sink.onStateChange("running-block");
+  sink.onBlockStart({blockNumber:3,condition:"auditory"});
+  const clock=vi.spyOn(performance,"now").mockReturnValue(2000+duration);
+  try {
+    sink.onTrialStart({onsetMs:2000,trialNumber:1,globalTrialNumber:80,stimulusId:"go",stimulusType:"go"});
+    sink.onTrialEnd();
+    sink.onTrialEnd();
+    expect(listener).toHaveBeenCalledTimes(2);
+    expect(listener.mock.calls[0]![0].context.elapsedSessionTimeMs).toBe(1000);
+    expect(listener.mock.calls[1]![0].context.elapsedSessionTimeMs).toBeCloseTo(1000+duration);
+  } finally {clock.mockRestore();}
 });

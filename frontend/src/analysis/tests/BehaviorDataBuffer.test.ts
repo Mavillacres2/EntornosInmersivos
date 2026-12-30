@@ -35,6 +35,23 @@ describe("BehaviorDataBuffer", () => {
     buffer.stop();
   });
 
+  it("conserva muestras nuevas al confirmar un lote desplazado por desborde", async () => {
+    let release!: () => void;
+    const wait = new Promise<void>(resolve => { release = resolve; });
+    const sendSamples = vi.fn(async (_samples: BehaviorSample[]) => wait);
+    const buffer = new BehaviorDataBuffer({sendSamples, sendEvents: async () => {}},
+      {batchSize: 10, flushIntervalMs: 3000, maxSamples: 2, maxEvents: 2});
+    const add = (sampleId: string) => buffer.pushSample({sampleId} as BehaviorSample);
+    add("a"); add("b");
+    const inflight = buffer.flush();
+    add("c");
+    release();
+    await inflight;
+    await buffer.flushAll();
+    expect(sendSamples.mock.calls.at(-1)?.[0]).toEqual([{sampleId:"c"}]);
+    buffer.stop();
+  });
+
   it("limita el buffer sin crear persistencia multimedia", () => {
     const overflow = vi.fn();
     const buffer = new BehaviorDataBuffer(

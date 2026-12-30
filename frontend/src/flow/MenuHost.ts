@@ -98,6 +98,7 @@ export class MenuHost {
         this.speech.onChange = state => {
             if (this.disposed || this.phase === 'leaving')
                 return;
+            this.root?.querySelector('.hostContinue')?.classList.toggle('readyToContinue', state === 'complete' || state === 'error');
             this.status(state === 'playing' ? 'Escucha a Luma…' : state === 'error' ? 'Puedes leer el mensaje o continuar.' : state === 'complete' ? '¡Vamos!' : 'Preparando la voz…');
             // The child chooses when to leave; finishing audio does not advance the screen.
         };

@@ -7,6 +7,9 @@ services:
       dockerfile: frontend/Dockerfile
       args:
         BUILD_COMMIT: ${BUILD_COMMIT:-unknown}
+        VITE_PRIVACY_CONTROLLER: ${VITE_PRIVACY_CONTROLLER:-}
+        VITE_PRIVACY_CONTACT: ${VITE_PRIVACY_CONTACT:-}
+        VITE_PRIVACY_RETENTION: ${VITE_PRIVACY_RETENTION:-}
     ports:
       - "127.0.0.1:${FRONTEND_PORT:-8080}:80"
     depends_on:

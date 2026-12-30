@@ -5,6 +5,8 @@ import { VisionWorkerClient } from "./VisionWorkerClient";
 import { cancelledVisionRequest } from "./VisionWorkerProtocol";
 import type { VisionDiagnostics, VisionMode } from "./VisionWorkerProtocol";
 
+type ObserveFrame = (image: ImageBitmap | HTMLVideoElement) => void;
+
 interface WorkerDependencies {
   workerFactory?: () => Worker;
   captureFrame?: (video: HTMLVideoElement) => Promise<ImageBitmap>;
@@ -55,12 +57,12 @@ export class MediaPipeManager {
     return this.analyze("upper", video, timestampMs, includeFaceLandmarks) as Promise<UpperBodyAnalysisFrame>;
   }
 
-  analyzeUpperBodyStaggered(video: HTMLVideoElement, timestampMs: number, includeFaceLandmarks = this.config.debug): Promise<UpperBodyAnalysisFrame> {
-    return this.analyze("upper-staggered", video, timestampMs, includeFaceLandmarks) as Promise<UpperBodyAnalysisFrame>;
+  analyzeUpperBodyStaggered(video: HTMLVideoElement, timestampMs: number, includeFaceLandmarks = this.config.debug, observe?: ObserveFrame): Promise<UpperBodyAnalysisFrame> {
+    return this.analyze("upper-staggered", video, timestampMs, includeFaceLandmarks, observe) as Promise<UpperBodyAnalysisFrame>;
   }
 
-  analyzeFullBody(video: HTMLVideoElement, timestampMs: number): Promise<FullBodyAnalysisFrame> {
-    return this.analyze("body", video, timestampMs, false) as Promise<FullBodyAnalysisFrame>;
+  analyzeFullBody(video: HTMLVideoElement, timestampMs: number, observe?: ObserveFrame): Promise<FullBodyAnalysisFrame> {
+    return this.analyze("body", video, timestampMs, false, observe) as Promise<FullBodyAnalysisFrame>;
   }
 
   resetUpperBodyAnalysis(resetMetrics = true): void {
@@ -119,7 +121,7 @@ export class MediaPipeManager {
     await client.request({ type: "initialize", config: this.config });
   }
 
-  private async analyze(mode: VisionMode, video: HTMLVideoElement, timestampMs: number, includeFaceLandmarks: boolean): Promise<UpperBodyAnalysisFrame | FullBodyAnalysisFrame> {
+  private async analyze(mode: VisionMode, video: HTMLVideoElement, timestampMs: number, includeFaceLandmarks: boolean, observe?: ObserveFrame): Promise<UpperBodyAnalysisFrame | FullBodyAnalysisFrame> {
     const generation = this.generation;
     const role = mode === "body" ? "body" : "upper";
     const epoch = role === "upper" ? this.upperGeneration : this.bodyGeneration;
@@ -129,6 +131,7 @@ export class MediaPipeManager {
     await this.initialize();
     if (!current()) throw cancelledVisionRequest();
     if (this.fallback) {
+      observe?.(video);
       return mode === "body" ? this.fallback.analyzeFullBody(video, timestampMs)
         : mode === "upper" ? this.fallback.analyzeUpperBody(video, timestampMs, includeFaceLandmarks)
           : this.fallback.analyzeUpperBodyStaggered(video, timestampMs, includeFaceLandmarks);
@@ -148,6 +151,7 @@ export class MediaPipeManager {
         image = await (this.dependencies.captureFrame ?? (input => createImageBitmap(input)))(video);
       }
       if (!current() || client !== this.client) throw cancelledVisionRequest();
+      if (image) observe?.(image);
       const response = await client.request({ type: "analyze", mode, image, width, height,
         currentTime, sourceId: source.id, timestampMs, includeFaceLandmarks }, image ? [image] : []);
       if (!current() || client !== this.client) throw cancelledVisionRequest();

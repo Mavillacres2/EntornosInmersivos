@@ -1,7 +1,8 @@
 import { createPrivacyFooter } from './PrivacyFooter';
-export type SpecialistSection = "home" | "new-evaluation" | "preparation" | "evaluations" | "results";
+export type SpecialistSection = "home" | "new-evaluation" | "preparation" | "participants" | "library" | "results" | "research";
 
 export type SpecialistIconName =
+  | "people" | "book"
   | "activity"
   | "arrow-right"
   | "arrow-left"
@@ -30,6 +31,8 @@ export interface SpecialistLayoutOptions {
 }
 
 const ICON_PATHS: Record<SpecialistIconName, string> = {
+  people: '<circle cx="9" cy="7" r="4"/><path d="M2 21v-2a7 7 0 0 1 14 0v2M16 4a4 4 0 0 1 0 7m2 3q4 1 4 7"/>',
+  book: '<path d="M12 6Q7 3 2 5v15q5-2 10 1 5-3 10-1V5q-5-2-10 1v15"/>',
   activity: '<path d="M3 12h4l2.4-7 4.2 14 2.6-7H21"/>',
   "arrow-right": '<path d="M5 12h14M13 6l6 6-6 6"/>',
   "arrow-left": '<path d="M19 12H5M11 6l-6 6 6 6"/>',

@@ -131,6 +131,9 @@ export interface BehaviorSample {
 export type BehaviorEventType =
   | "ACTIVITY_STARTED"
   | "ACTIVITY_INTERRUPTED"
+  | "TRIAL_FACE_OBSERVED"
+  | "TRIAL_STARTED"
+  | "TRIAL_ENDED"
   | "BLINK"
   | "OFF_TASK_ORIENTATION_START"
   | "OFF_TASK_ORIENTATION_END"
@@ -162,6 +165,7 @@ export interface BehaviorEvent {
   details?: {
     activityState?: string;
     reason?: string;
+    globalTrialNumber?: number;
     eye?: "left" | "right" | "both";
     startTime?: number;
     endTime?: number;

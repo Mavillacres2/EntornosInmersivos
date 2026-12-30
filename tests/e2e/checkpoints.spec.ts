@@ -18,6 +18,7 @@ for (const scenario of ["classroom", "space-station", "interactive-museum"])
           exact: true,
         })
         .click();
+      await page.getByRole("button", {name:"¡Vamos!",exact:true}).click({timeout:30000});
       const snapshot = () =>
         page.evaluate(() => (window as any).sceneTest.snapshot());
       const expectExploration = async (generation: number) => {

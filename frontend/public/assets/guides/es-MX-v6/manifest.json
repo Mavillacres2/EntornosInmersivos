@@ -1,0 +1,70 @@
+﻿{
+    "version":  "es-MX-v6",
+    "voice":  "Microsoft Sabina Desktop",
+    "locale":  "es-MX",
+    "availableVoices":  [
+                            {
+                                "Name":  "Microsoft Sabina Desktop",
+                                "Culture":  "es-MX"
+                            },
+                            {
+                                "Name":  "Microsoft Zira Desktop",
+                                "Culture":  "en-US"
+                            }
+                        ],
+    "engine":  "Windows System.Speech",
+    "rate":  1,
+    "sentencePauseMs":  70,
+    "generatedAt":  "2026-12-30T06:06:55.3974865Z",
+    "sourceSHA256":  "42e2becee1c7354db150979f14868f452f48aec15232cdb8cae2d4887b3ff459",
+    "clips":  [
+                  {
+                      "id":  "classroom-welcome",
+                      "text":  "¿Listo para jugar con los colores? Mira este ejemplo.",
+                      "sha256":  "57fda761e75e5b4a6c976ed43a349636284d9870caca76f435212b32252190ae",
+                      "bytes":  138346,
+                      "visemeCount":  48,
+                      "wordCount":  9
+                  },
+                  {
+                      "id":  "classroom-demo",
+                      "text":  "Busca la tecla larga de abajo. Se llama espacio. Si ves verde, púlsala una vez. Si ves rojo, espera sin pulsar.",
+                      "sha256":  "3c8a841e542c14d50cccec6f92ae76806835bf784618e3083d7b88fe5385f6bf",
+                      "bytes":  309382,
+                      "visemeCount":  98,
+                      "wordCount":  21
+                  },
+                  {
+                      "id":  "space-welcome",
+                      "text":  "¡Soy Nova! Nuestra misión es encontrar una letra.",
+                      "sha256":  "bd9263863964fc63540a93ebefcd67caf0532dea8d2a199e0a022ffd2d7f1b4e",
+                      "bytes":  152978,
+                      "visemeCount":  45,
+                      "wordCount":  8
+                  },
+                  {
+                      "id":  "space-demo",
+                      "text":  "Busca la letra equis. Cuando aparezca, pulsa una vez la tecla larga de espacio. Si ves otra letra, espera sin pulsar.",
+                      "sha256":  "294a50705b0206214c0edee1e64984e02c01a02ab3fe1015fac984dbf1c0eeb0",
+                      "bytes":  287402,
+                      "visemeCount":  102,
+                      "wordCount":  21
+                  },
+                  {
+                      "id":  "museum-welcome",
+                      "text":  "¡Soy Mica! Vamos a buscar una cara diferente.",
+                      "sha256":  "8916a1a888b3c70b58afa281cc1030103a0427d8047a73ad922803011771ca00",
+                      "bytes":  151216,
+                      "visemeCount":  41,
+                      "wordCount":  8
+                  },
+                  {
+                      "id":  "museum-demo",
+                      "text":  "Mira las tres caras. Dos son iguales. Haz clic en la cara diferente. Puede estar en cualquier lugar.",
+                      "sha256":  "73ca4667ace773caa9c0a66d04d940440a4549be8809a983a7d5f39bb0242284",
+                      "bytes":  257702,
+                      "visemeCount":  89,
+                      "wordCount":  18
+                  }
+              ]
+}

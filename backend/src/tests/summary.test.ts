@@ -209,3 +209,46 @@ test("separa movimiento, inclinación y disponibilidad al medir el tronco", () =
   assert.equal(summary.upperBodyQuality.trunkLean,0);
   assert.equal(summary.dataQuality.trunkMeasuredSamples,1);
 });
+
+test("CAM2 determina el ángulo y una sola mano conserva su cobertura", () => {
+  const sample = createSample("01",100,2,true);
+  sample.trunkSource = "body-camera";
+  sample.upperCamera.trunk.trunkTiltDeg = 52;
+  sample.fullBodyCamera.available = true;
+  sample.vision = {face:null, body:{source:"body-camera",timestampMs:100,poseTimestampMs:100,
+    handsTimestampMs:100,torsoLateralTiltDegrees:-7,hands:[{side:"right",handednessConfidence:.95,
+      position:{x:.5,y:.5},speed:null,travelDistance:0,openness:null}]}};
+  const result = buildSessionSummary(sessionId,[sample],[]).evaluationOnly;
+  assert.deepEqual(result.posture.trunk,{count:1,mean:7});
+  assert.deepEqual(result.handCoverage,{left:0,right:1,single:1,both:0});
+  sample.vision.body!.torsoLateralTiltDegrees = null;
+  assert.equal(buildSessionSummary(sessionId,[sample],[]).evaluationOnly.posture.trunk.mean,null);
+});
+
+import { reduceTimeline, handCoverage } from "../repositories/Timeline.js";
+
+test("la gráfica conserva extremos, pausa y final incluso con datos nulos", () => {
+  const rows = Array.from({length:2982}, (_,i)=>({
+    elapsedMs:i*200+(i>1000?80000:0),
+    upperCamera:{head:{movementMagnitude:i===231?100:i===234?0:2},
+      trunk:{movementMagnitude:i===233?70:i===232?0:1}},
+    fullBodyCamera:{globalMotorActivity:i===235?98:i===237?0:i%2?null:3}
+  }));
+  for (const limit of [50,600,2000]) {
+    const points = reduceTimeline(rows,limit);
+    assert.ok(points.length<=limit);
+    assert.equal(points[0],rows[0]);
+    assert.equal(points.at(-1),rows.at(-1));
+    for (const i of [231,232,233,234,235,237]) assert.ok(points.includes(rows[i]!));
+    assert.ok(points.every((p,i)=>!i || p.elapsedMs>points[i-1]!.elapsedMs));
+  }
+});
+
+test("manos por intento excluyen práctica y distinguen velocidad cero y ausencia", () => {
+  const sample = {scenarioId:"classroom",attemptId:"a",activityState:"running-block"};
+  const measured = {...sample,vision:{body:{handsTimestampMs:0,hands:[{side:"right",speed:0}]}}};
+  const groups = handCoverage([sample,measured,{...measured,activityState:"practice"},
+    {...sample,vision:{body:{handsTimestampMs:50,hands:[]}}}]);
+  assert.deepEqual(groups,[{...{scenarioId:"classroom",attemptId:"a"},total:3,checked:2,
+    left:0,right:1,both:0,leftSpeed:0,rightSpeed:1}]);
+});

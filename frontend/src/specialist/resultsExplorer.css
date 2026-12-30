@@ -1,0 +1,69 @@
+.nxDashboard{--ink:#14314b;--teal:#006e68;color:var(--ink);min-width:0}
+.nxDashboard :is(.nxPage,.nxBreak>section,.activityResultCard)[hidden]{display:none!important}
+.nxDashboard .nxTabs,.nxTools{display:flex;gap:8px;flex-wrap:wrap;align-items:end}
+.nxDashboard .nxTabs{background:#e8eff4;padding:6px;border-radius:15px;margin:18px 0}
+.nxTabs button{flex:1 1 120px;min-height:54px}
+.nxDashboard :is(.nxAction,.nxCard,.nxLane button){font:inherit;font-weight:650;font-size:14px;color:#145366;background:#e8f4f4;border:1px solid transparent;cursor:pointer;padding:10px 14px;border-radius:10px}
+.nxDashboard .nxTabs button{background:transparent;color:#264762}
+.nxDashboard button.nxAction[aria-pressed=true]{background:#096961;color:white;box-shadow:0 2px 5px #09344222}
+.nxDashboard button.nxAction:hover:not(:disabled),.nxDashboard .nxCard:hover:not(:disabled){border-color:#07958a}
+.nxDashboard :focus-visible{outline:3px solid #2274ac;outline-offset:3px}
+.nxDashboard .nxPage{display:grid;gap:18px;grid-template-columns:minmax(0,1fr);min-width:0}
+.nxDashboard .nxTitle{font-size:clamp(19px,2vw,26px);letter-spacing:-.025em;margin:10px 0}
+.nxDashboard .nxCards,.nxDashboard .nxFindings{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(240px,100%),1fr));gap:14px}
+.nxDashboard .nxCard,.nxDashboard .nxBox{background:white;border:1px solid #d9e6ec;border-radius:19px;padding:clamp(16px,2vw,26px);box-shadow:0 6px 24px #19365708;min-width:0}
+.nxDashboard .nxCard{display:grid;align-content:start;text-align:left;gap:9px;color:#32516a;font-weight:450;border-top:4px solid #158b83}
+.nxCard:nth-child(2){border-top-color:#4563ad}.nxCard:nth-child(3){border-top-color:#8660a3}
+.nxDashboard .nxCard:disabled{background:#f6f9fb;border-color:#d8e4ea;color:#47637b;opacity:1;cursor:default}
+.nxDashboard .nxCard strong{font-size:30px;letter-spacing:-1px;color:#102e49}
+.nxDashboard .nxCard:disabled strong{font-size:20px}
+.nxDashboard .nxCard meter{width:100%;height:13px}
+.nxCard meter::-webkit-meter-optimum-value{background:#10877d}
+.nxCard b,.nxDashboard .nxBox>small:first-child,.nxCard small{color:var(--teal);font-weight:750;letter-spacing:.035em}
+.nxDashboard .nxFindings article{padding:17px;background:#f4f8fb;border-radius:14px;display:flex;flex-direction:column;align-items:start}
+.nxDashboard .nxFindings button{margin-top:auto}
+.nxDashboard .nxFindings{margin:14px 0}
+.nxDashboard .nxPage small{font-size:13px;line-height:1.55}
+.nxDashboard .nxBox p{font-size:14px;line-height:1.55;color:#395771}
+.nxDashboard .nxField{display:grid;gap:5px;font-size:13px;font-weight:650;flex:1 1 125px}
+.nxDashboard .nxField :is(input,select),.nxDashboard input[type=search]{padding:10px;background:white;color:#153752;border:1px solid #bed1de;border-radius:9px;min-width:0;width:100%;font:inherit}
+.nxBar,.nxLane{display:grid;grid-template-columns:minmax(125px,1fr) 3fr minmax(130px,1fr);gap:12px;align-items:center;margin:16px 0 5px;font-size:14px}
+.nxBar div{background:#e9eff4;border-radius:10px}.nxBar i{display:block;height:11px;border-radius:10px}
+.nxBar strong{font-variant-numeric:tabular-nums;text-align:right}
+.nxBody{display:grid;grid-template-columns:minmax(160px,1fr) 2fr;gap:22px}.nxBody .nxTools{grid-column:1/-1}
+.nxBody>div:nth-child(2) svg{display:block;max-height:350px;margin:auto;width:100%}.nxBody path{cursor:pointer}
+.nxDashboard .nxLane{grid-template-columns:155px 1fr;margin:6px 0}
+.nxDashboard .nxLane button{position:relative;background:#e8f4f4;color:#007970;padding:0;height:28px}
+.nxDashboard .nxLane:nth-child(even) button{color:#465d9b;background:#eef2fa}
+.nxLane button:after{content:"";position:absolute;inset:0 auto 0 var(--at);border-left:2px solid #142f48}
+.nxLane svg,.nxBox input[type=range]{width:100%;height:24px;accent-color:var(--teal)}
+.nxBox .nxContext{padding:14px;border-radius:10px;background:#eef6fa}
+.nxDashboard .nxPage .activityResults{grid-template-columns:1fr}
+.nxDashboard .nxPage .sessionTableWrap{overflow:auto}
+@media(max-width:700px){.nxBody,.nxBar{grid-template-columns:1fr}.nxBar strong{text-align:left}.nxDashboard .nxLane{grid-template-columns:100px 1fr}.nxDashboard .nxTabs button{font-size:12px;padding:6px}}
+@media print{
+#specialistApp .nxDashboard :is(.nxTabs,.nxTools,.nxAction,.privatePhotos,.rawEvents,.aiReview,.traceFilters,.nxLane button:after,details.nxBox,input){display:none!important}
+#specialistApp .nxDashboard .nxPage,#specialistApp .nxDashboard .nxPage[hidden],#specialistApp .nxDashboard .nxBreak>section[hidden],#specialistApp .nxDashboard .activityResultCard[hidden]{display:block!important}
+.nxDashboard .nxBox,.nxDashboard .nxCard,.nxDashboard .nxFindings article{box-shadow:none;break-inside:avoid}
+.nxDashboard .nxTitle{break-after:avoid}.nxDashboard *{print-color-adjust:exact}
+}
+#specialistApp .nxDashboard .nxCard{background:#fff;border:1px solid #cddde5;border-top:4px solid #008477;border-radius:18px;padding:21px;font-size:15px;font-weight:450;text-align:left;line-height:1.4}
+#specialistApp .nxDashboard .nxCard:nth-child(2){border-top-color:#4563ad}
+#specialistApp .nxDashboard .nxCard:nth-child(3){border-top-color:#8660a3}
+#specialistApp .nxDashboard .nxCard:disabled{border-color:#d7e1e8;background:#f5f8fa;opacity:1}
+#specialistApp .nxDashboard .nxCard:not(:disabled):hover{box-shadow:0 6px 20px #1e48551c}
+#specialistApp .nxDashboard .nxCard small{font-size:16px}
+.sessionBrowser:has(.nxDashboard) .sessionFilters{display:none}
+.nxDashboard .nxPage>*{min-width:0;overflow-wrap:anywhere}
+.nxDashboard .nxBox summary{cursor:pointer;font-weight:650;padding-block:8px}
+.nxDashboard .nxBox select{max-width:100%}
+.nxDashboard .nxBox input[type=range]{box-sizing:border-box;margin:0}
+.nxDashboard .nxBox svg{max-width:100%}
+@media print{
+body:has(.resultsDashboard) #specialistApp .nxDashboard .nxCards button.nxCard{display:grid!important;break-inside:avoid}
+body:has(.resultsDashboard) #specialistApp .nxDashboard .nxLane button{display:block!important}
+.nxDashboard .nxCard b,.nxDashboard .nxTabs,.nxDashboard .privatePhotos,.nxDashboard .nxTools{display:none!important}
+.nxDashboard .nxCards{grid-template-columns:repeat(3,minmax(0,1fr))}
+#specialistApp .nxDashboard .nxCard strong{font-size:17px}
+#specialistApp .nxDashboard .nxCard{padding:9px;font-size:11px}
+}

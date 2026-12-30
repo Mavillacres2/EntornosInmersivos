@@ -25,13 +25,13 @@ export class AnalysisSessionManager {
     this.apiClient = apiClient;
   }
 
-  async createSession(participantCode: string): Promise<EvaluationSessionInfo> {
+  async createSession(participantCode: string, previous?: {sessionId:string; startedAt:string}): Promise<EvaluationSessionInfo> {
     this.clearRetry();
     const session: EvaluationSessionInfo = {
-      sessionId: crypto.randomUUID(),
+      sessionId: previous?.sessionId ?? crypto.randomUUID(),
       participantCode: participantCode.trim().toUpperCase(),
-      startedAt: new Date().toISOString(),
-      startedAtPerformance: performance.now(),
+      startedAt: previous?.startedAt ?? new Date().toISOString(),
+      startedAtPerformance: performance.now() - (previous ? Math.max(0, Date.now() - Date.parse(previous.startedAt)) : 0),
       remoteCreated: false
     };
 

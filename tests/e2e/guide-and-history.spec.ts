@@ -93,6 +93,9 @@ test("Gráfica separa interrupciones de las rondas válidas", async ({page})=>{
       status:"active",summary:{interruptions:[samples[0]],evaluationOnly:{sampleCount:2}}},{samples,events},document.body);
     document.body.replaceChildren(detail);
   });
+  await expect(page.locator(".nxTabs button")).toHaveCount(6);
+  await expect(page.locator("#nxPage0")).toBeVisible();
+  await page.getByRole("button",{name:"Eventos relacionados",exact:true}).click();
   const phase = page.getByRole("combobox",{name:"Fase",exact:true});
   await phase.selectOption("excluded");
   await expect(page.locator(".traceReading")).toContainText("Intento interrumpido");
@@ -175,4 +178,22 @@ test("Prioridades de CAM1 conservan coberturas pequeñas y separan hombros de tr
   await expect(page.locator(".qualityCaution")).not.toContainText("15°");
   await page.locator(".aiReview button").click();
   await expect(page.locator(".aiReview p")).toContainText(/99[.,]97 %/);
+});
+
+test("Biblioteca de resultados filtra por sección, busca sin tilde y devuelve el foco", async ({page}) => {
+  await page.goto("/e2e/harness.html");
+  await page.evaluate(async () => {
+    const path = "/src/specialist/ResultsLibrary.ts";
+    const {resultsLibrary} = await import(path);
+    resultsLibrary(document.body)(document.body,"Movimiento");
+  });
+  const button = page.getByRole("button",{name:"Ayuda de Movimiento"});
+  await button.click();
+  await expect(page.getByRole("combobox")).toHaveValue("Movimiento");
+  await expect(page.locator(".libraryEntries")).toContainText("Desvío de cabeza");
+  await page.getByRole("searchbox").fill("omision");
+  await expect(page.locator(".libraryEntries h3").first()).toHaveText("Omisiones");
+  await page.keyboard.press("Escape");
+  await expect(page.getByRole("dialog")).toBeHidden();
+  await expect(button).toBeFocused();
 });

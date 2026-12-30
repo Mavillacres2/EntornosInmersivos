@@ -4,6 +4,7 @@ const api = "http://127.0.0.1:3101/api";
 async function singleCameraSetup(page: Page): Promise<void> {
   // Camera pixels and Worker replies are synthetic; no participant data is saved.
   await page.route("**/api/**", route => route.fulfill({ json: {} }));
+  await page.route("**/api/sessions?*", route => route.fulfill({ json: {items:[],pagination:{totalPages:0}} }));
   await page.evaluate(async () => {
     const state = window as any;
     state.cameraOnlyInitializations = [];
@@ -106,7 +107,7 @@ test("CAM1 con Worker y modelos reales sobre video sintético", async ({ page })
     }
   });
   expect(frames.execution).toBe("worker");
-  expect(frames.updates.filter(([face]) => face)).toHaveLength(3);
+  expect(frames.updates.filter(([face]) => face).length).toBeGreaterThanOrEqual(3);
   expect(frames.updates.filter(([, pose]) => pose)).toHaveLength(3);
 });
 
@@ -123,8 +124,8 @@ test("CAM1 sola: muestra carga, comprueba encuadre, calibra y permite continuar"
   await page.locator("#testAnalysisCameras").click();
   await expect(page.locator("#analysisSetupMessage")).toContainText("Encuadre comprobado");
   await expect(page.locator("#fullCameraStatus")).toContainText("No utilizada");
-  await expect(page.locator("#hipCheck")).toBeVisible();
-  await expect(page.locator("#hipCheck")).toContainText("medición parcial");
+  await expect(page.locator("#upperCheck")).toBeVisible();
+  await expect(page.locator("#upperCheck")).toContainText("hombros visibles");
   await expect(page.locator("#calibrateAnalysis")).toBeEnabled();
   await page.locator("#calibrateAnalysis").click();
   await expect(page.locator("#continueToScenarios")).toBeEnabled({ timeout: 10000 });
@@ -140,7 +141,12 @@ test("CAM1 sola: muestra carga, comprueba encuadre, calibra y permite continuar"
   });
   await page.waitForTimeout(500);
   expect(await page.evaluate(() => (window as any).evaluationFrames.size)).toBe(0);
-  await page.evaluate(() => (window as any).sink.onStateChange("practice"));
+  for (const phase of ["practice","practice-feedback","countdown"]) {
+    await page.evaluate(phase => (window as any).sink.onStateChange(phase), phase);
+    await page.waitForTimeout(300);
+    expect(await page.evaluate(() => (window as any).evaluationFrames.size)).toBe(0);
+  }
+  await page.evaluate(() => (window as any).sink.onStateChange("running-block"));
   await expect.poll(() => page.evaluate(() => (window as any).evaluationFrames.size),
     { timeout: 5000 }).toBeGreaterThan(12);
   const beforePause = await page.evaluate(() => {
@@ -492,6 +498,15 @@ test("Login inicial valida credenciales y permite cerrar sesión", async ({
   await expect(page.locator("#applicationLogin")).toHaveCount(0);
   await page.reload();
   await expect(page.locator("#specialistApp")).toBeVisible();
+  const nav = page.locator(".specialistNav");
+  await expect(nav.locator("button")).toHaveText(["Inicio", "Participantes", "Nueva evaluación", "Historial y resultados", "Investigación", "Biblioteca"]);
+  await nav.getByText("Participantes").click();
+  await expect(page.locator(".participantDirectory input")).toBeEnabled();
+  await nav.getByText("Biblioteca").click();
+  await expect(page.getByRole("dialog", {name:"Biblioteca de indicadores"})).toBeVisible();
+  await page.keyboard.press("Escape");
+  await nav.getByText("Historial y resultados").click();
+  await expect(page.locator(".sessionFilters")).toBeVisible();
   // Logout reloads the application; wait for that navigation before checking its UI.
   await Promise.all([
     page.waitForEvent("domcontentloaded"),
@@ -499,4 +514,131 @@ test("Login inicial valida credenciales y permite cerrar sesión", async ({
   ]);
   await expect(page.locator("#applicationLogin")).toBeVisible({ timeout: 20000 });
   await expect(page.locator("#specialistApp")).toHaveCount(0);
+});
+
+test("CAM1 y CAM2 se analizan solo durante bloques puntuables", async ({page}) => {
+  const transitions = await page.evaluate(async () => {
+    const moduleUrl = "/src/analysis/AnalysisApplicationController.ts";
+    const { AnalysisApplicationController } = await import(moduleUrl);
+    const app = new AnalysisApplicationController({getFps:()=>60});
+    const trace: string[] = [];
+    app.sessionManager.setState = () => {};
+    app.cameraManager.getStatus = () => ({fullBody:{streamActive:true}});
+    app.trackingManager.start = () => trace.push("start");
+    app.trackingManager.pause = () => trace.push("pause");
+    app.dataSyncManager.recordBehaviorEvent = () => {};
+    const sink = app.setActiveScenario("classroom","go-no-go","dual");
+    for (const phase of ["instructions","practice","practice-feedback","countdown","running-block","resting","running-block","finished"]) {
+      sink.onStateChange(phase);
+    }
+    app.dispose();
+    return trace.slice(0,8);
+  });
+  expect(transitions).toEqual(["pause","pause","pause","pause","start","pause","start","pause"]);
+});
+test("F8 fotos locales cifradas, máximo y exclusión de práctica y descanso", async ({page})=>{
+  const result=await page.evaluate(async ()=>{
+    const path="/src/analysis/PhotoEvidence.ts";
+    const {PhotoEvidence,storedPhotos,readPhotos}=await import(path);
+    const photos=new PhotoEvidence(), id=crypto.randomUUID(), key=crypto.randomUUID();
+    const canvas=document.createElement("canvas");
+    canvas.getContext("2d")!.fillRect(0,0,50,50);
+    const add=(value:number,activityState="running-block",attemptId="a")=>photos.consider({
+      sessionId:id,attemptId,scenarioId:"classroom",activityState,blockNumber:1,elapsedSessionTimeMs:value*100
+    },"head",value,canvas);
+    add(10);
+    await photos.enable(id,key);
+    add(6,"practice");add(7,"resting");add(1);add(3);add(2);
+    const extra={sessionId:id,attemptId:"a",scenarioId:"classroom",activityState:"running-block",blockNumber:1,elapsedSessionTimeMs:400};
+    photos.consider(extra,"motor",1,canvas);
+    photos.consider(extra,"motor",5);
+    photos.consider(extra,"motor",4,canvas);
+    add(8,"running-block","b");photos.discard("b");photos.save("b");photos.save("a");
+    await photos.finish();
+    const denied=await readPhotos(id,"incorrecta").then(()=>false,()=>true);
+    const rows=await readPhotos(id,key);
+    const bitmap=await createImageBitmap(rows[0].image);
+    const clock=Date.now;
+    Date.now=()=>clock()+86400001;
+    try { return [rows.length,rows[0].value,rows[0].time,bitmap.width,denied,(await storedPhotos(id)).length]; }
+    finally { Date.now=clock;bitmap.close();await storedPhotos(id,true); }
+  });
+  expect(result).toEqual([1,3,300,300,true,0]);
+});
+
+test("F8 reanuda solo resultados confirmados del código exacto",async ({page})=>{
+  const session={participantCode:"SYN123",sessionId:"synthetic",status:"active",startedAt:new Date().toISOString(),
+    summary:{interruptions:[{attemptId:"b"}]},activityResults:[
+      {scenarioId:"classroom",activityId:"go-no-go",attemptId:"a",result:{}},
+      {scenarioId:"interactive-museum",activityId:"visual-discrimination",attemptId:"b",result:{}}]};
+  await page.route("**/api/sessions**",route=>route.fulfill({json:route.request().url().includes("?")?
+    {items:[{participantCode:"SYN1234"},session],pagination:{totalPages:1}}:{session}}));
+  expect(await page.evaluate(async ()=>{
+    const path="/src/analysis/AnalysisApplicationController.ts";
+    const {AnalysisApplicationController}=await import(path);
+    const controller=new AnalysisApplicationController({getFps:()=>60});
+    try {await controller.createSession(" syn123 ");return controller.getCompletedScenarios();}
+    finally {controller.dispose();}
+  })).toEqual(["classroom"]);
+});
+test("F8 conserva los tres picos al guardar en otro turno de cámara",async({page})=>{
+  const values=await page.evaluate(async()=>{
+    const tracking="/src/analysis/tracking/BehaviorTrackingManager.ts", config="/src/analysis/config/AnalysisConfig.ts", evidence="/src/analysis/PhotoEvidence.ts";
+    const {BehaviorTrackingManager}=await import(tracking);
+    const {ANALYSIS_CONFIG}=await import(config);
+    const {readPhotos,storedPhotos}=await import(evidence);
+    const id=crypto.randomUUID(),password=crypto.randomUUID();
+    const context={sessionId:id,scenarioId:"interactive-museum",attemptId:"sample",activityState:"running-block",blockNumber:1};
+    const video={srcObject:{active:true,getVideoTracks:()=>[{readyState:"live"}]},videoWidth:640,videoHeight:480,readyState:4,paused:false,currentTime:0};
+    const canvas=document.createElement("canvas");
+    const ctx=canvas.getContext("2d")!;
+    const samples:number[][]=[];
+    const send=async (color:string,observe:(image:ImageBitmap)=>void)=>{
+      ctx.fillStyle=color;
+      ctx.fillRect(0,0,300,150);
+      const image=await createImageBitmap(canvas);
+      observe(image);image.close();
+    };
+    const media={
+      analyzeUpperBodyStaggered:async(_:unknown,t:number,_debug:boolean,observe:(image:ImageBitmap)=>void)=>{
+        await send(t===1100?"red":"blue",observe);
+        return {faceUpdated:t===1100,poseUpdated:t!==1100,headOrientation:null,poseLandmarks:null,quality:"good"};
+      },
+      analyzeFullBody:async(_:unknown,_t:number,observe:(image:ImageBitmap)=>void)=>{
+        await send("lime",observe);
+        return {poseUpdated:true,hands:[],diagnostics:{},poseLandmarks:null,quality:"good"};
+      }
+    };
+    const manager=new BehaviorTrackingManager(ANALYSIS_CONFIG,{getStatus:()=>({fullBody:{},devices:[]}),getVideoElement:()=>video},media,
+      {recordBehaviorEvent:()=>{},recordFeatures:(v:any,c:any)=>samples.push([c.elapsedSessionTimeMs,v.head.movementMagnitude,v.trunk.movementMagnitude,v.fullBody.globalMotorActivity])},
+      {getContext:(t:number)=>({...context,elapsedSessionTimeMs:t})});
+    manager.state="analyzing";
+    manager.analysisPreferredRole="upper-body";
+    manager.lastStorageSampleAt=1000;
+    manager.lastUpperAnalysisAt=1000;
+    manager.lastFullBodyAnalysisAt=1000;
+    manager.headExtractor.extract=()=>({features:{available:true,movementMagnitude:8}});
+    manager.trunkExtractor.extract=()=>({features:{available:true,movementMagnitude:6}});
+    manager.fullBodyExtractor.extract=()=>({features:{available:true,globalMotorActivity:4}});
+    await manager.photos.enable(id,password);
+    try{
+      for(const t of [1100,1140,1210]){
+        video.currentTime=t/1000;
+        await manager.processFrame(t,manager.analysisGeneration);
+      }
+      manager.photos.save("sample");
+      await manager.photos.finish();
+      const rows=await readPhotos(id,password);
+      const peaks=[];
+      for(const row of rows){
+        const bitmap=await createImageBitmap(row.image);
+        ctx.drawImage(bitmap,0,0);bitmap.close();
+        const rgb=Array.from(ctx.getImageData(5,5,1,1).data).slice(0,3);
+        peaks.push([row.signal,row.value,row.sourceTime,row.time,rgb.indexOf(Math.max(...rgb))]);
+      }
+      return {samples,peaks};
+    }finally{await storedPhotos(id,true);}
+  });
+  expect(values.samples).toEqual([[1210,8,6,4]]);
+  expect(values.peaks).toEqual([["head",8,1100,1210,0],["motor",4,1140,1210,1],["trunk",6,1210,1210,2]]);
 });

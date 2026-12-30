@@ -113,7 +113,6 @@ export class MediaPipeRuntime {
     return this.buildUpperBodyFrame(timestampMs, true, true);
   }
 
-  // One model per scheduler turn; CAM2 retains its own independent schedule.
   analyzeUpperBodyStaggered(video: VisionVideo, timestampMs: number,
     includeFaceLandmarks = this.config.debug): UpperBodyAnalysisFrame {
     this.ensureUpperVideoSource(video);
@@ -130,6 +129,11 @@ export class MediaPipeRuntime {
         this.nextUpperAnalysis = "pose";
         faceUpdated = true;
       } else {
+        if (this.faceTimestamp === null || timestampMs - this.faceTimestamp >= VISION_CONFIG.faceRefreshMs) {
+          this.cachedUpperFace = this.measure("face", () => this.faceService.analyze(video, timestampMs, includeFaceLandmarks));
+          this.faceTimestamp = timestampMs;
+          faceUpdated = true;
+        }
         this.cachedUpperPose = this.measure("upperPose", () => this.upperPoseService.analyze(video, timestampMs));
         this.nextUpperAnalysis = "face";
         poseUpdated = true;
@@ -162,7 +166,7 @@ export class MediaPipeRuntime {
   private buildUpperBodyFrame(timestampMs: number, faceUpdated: boolean, poseUpdated: boolean): UpperBodyAnalysisFrame {
     const face = this.cachedUpperFace;
     return { timestampMs, headOrientation: face.orientation, faceLandmarks: face.landmarks,
-      faceDetected: face.landmarks !== null, faceUpdated, poseLandmarks: this.cachedUpperPose.landmarks,
+      faceDetected: face.landmarks !== null, faceUpdated, poseLandmarks: this.cachedUpperPose.landmarks?.slice(0, 17) ?? null,
       poseUpdated, quality: face.landmarks ? "good" : this.cachedUpperPose.quality,
       poseQuality: this.cachedUpperPose.quality,
       eyes: face.eyes ?? null, blinkEvents: faceUpdated ? face.blinkEvents ?? [] : [] };

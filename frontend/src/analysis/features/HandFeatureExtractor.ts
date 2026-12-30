@@ -27,7 +27,7 @@ export class HandFeatureExtractor {
       });
       return { side: hand.side, handednessConfidence: hand.handednessConfidence,
         position: { x: wrist.x, y: wrist.y }, speed: step === null ? null : step * 1000 / dt,
-        travelDistance, openness: ratios.every(r => r !== null)
+        travelDistance, openness: p.every(point => point.visibility > 0) && ratios.every(r => r !== null)
           ? ratios.reduce((a,b) => a! + b!, 0)! / 5 : null };
     });
   }

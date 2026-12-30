@@ -1,12 +1,14 @@
+import { explainMovement, pointToNext } from './AdventureGuide';
 import type { Engine, Scene } from '@babylonjs/core';
 import type { ActivityTelemetrySink } from '../analysis/synchronization/ActivityContextAdapter';
 import type { ActivityResultEnvelope } from '../analysis/types/BehaviorTypes';
 import { createScenarioSelector } from '../ui/ScenarioSelector';
 import type { ScenarioId } from '../ui/ScenarioPresentation';
-import { EvaluationFlow } from './EvaluationFlow';
+import { ACTIVITIES, EvaluationFlow } from './EvaluationFlow';
 import { MenuHost } from './MenuHost';
 import './flow.css';
 export interface JourneyAnalysis {
+    getCompletedScenarios?(): string[];
     getSessionId(): string | null;
     setActiveScenario(id: string, activity: string, attemptId?: string): ActivityTelemetrySink;
     clearActiveScenario(): void;
@@ -23,10 +25,12 @@ export interface JourneyScenario {
     create(): Scene;
     dispose(): void;
 }
-const activityIds: Record<ScenarioId, string> = { 'classroom': 'go-no-go', 'space-station': 'cpt', 'interactive-museum': 'visual-discrimination' };
+import { activityIds } from './EvaluationFlow';
 export class EvaluationJourney {
     readonly flow: EvaluationFlow;
     private scenario: JourneyScenario | null = null;
+    private dismissLesson?: () => void;
+    private announced = false;
     private host: MenuHost | null = null;
     private menu: HTMLElement | null = null;
     private navigation: HTMLButtonElement | null = null;
@@ -54,6 +58,10 @@ export class EvaluationJourney {
         if (!sessionId)
             throw new Error('No hay una sesión de evaluación preparada.');
         this.flow = new EvaluationFlow(sessionId);
+        const saved = analysis.getCompletedScenarios?.() ?? [];
+        for (const id of ACTIVITIES) {
+            if (saved.includes(id)) this.flow.progress[id].status = 'completed';
+        }
         this.unsubscribe = analysis.onResultSaved(result => {
             if (this.disposed || !result.attemptId || !(result.scenarioId in activityIds))
                 return;
@@ -65,12 +73,16 @@ export class EvaluationJourney {
             }
         });
     }
-    start(): void { this.flow.menu(); this.showMenu(); if (this.flow.welcome())
+    start(): void { this.flow.menu(); this.showMenu(); if (this.flow.allCompleted()) { void this.maybeFinish(); return; } if (this.flow.welcome())
         this.showHost('welcome'); }
     private showMenu(): void {
         this.menu?.remove();
         this.menu = createScenarioSelector(id => this.startActivity(id), () => void this.maybeFinish(), { progress: this.flow.progress, message: this.message, onHelp: () => this.showHost('welcome'), busy: !!this.closing });
         document.body.append(this.menu);
+        if (!this.closing && this.message.startsWith('¡Terminaste')) {
+            pointToNext(this.menu, !this.announced);
+            this.announced = true;
+        }
     }
     startActivity(id: ScenarioId, explorationPosition?: readonly number[]): void {
         if (this.disposed)
@@ -80,6 +92,8 @@ export class EvaluationJourney {
             return;
         this.menu?.remove();
         this.menu = null;
+        this.announced = false;
+        window.speechSynthesis?.cancel();
         this.host?.dispose();
         this.host = null;
         document.body.dataset.activityActive = 'true';
@@ -142,6 +156,7 @@ export class EvaluationJourney {
             if (explorationPosition) this.scenario.restoreExplorationPosition?.(explorationPosition);
             this.flow.phase(id, attemptId, 'exploring');
             this.canvas.focus();
+            if (!explorationPosition) this.dismissLesson = explainMovement(() => this.canvas.focus());
         }
         catch (error) {
             console.error('No se pudo abrir la aventura', error);
@@ -214,7 +229,7 @@ export class EvaluationJourney {
         document.body.append(this.confirmation);
         (this.confirmation.querySelector('[data-exit=restart]') as HTMLElement).focus();
     }
-    private cleanupScenario(): void { this.clearExitIntent(); this.setScene(null); this.scenario?.dispose(); this.scenario = null; this.navigation?.remove(); this.navigation = null; delete document.body.dataset.activityActive; }
+    private cleanupScenario(): void { this.dismissLesson?.(); this.dismissLesson = undefined; this.clearExitIntent(); this.setScene(null); this.scenario?.dispose(); this.scenario = null; this.navigation?.remove(); this.navigation = null; delete document.body.dataset.activityActive; }
     private showHost(message: 'welcome' | 'farewell'): void {
         if (this.host || this.scenario || this.disposed)
             return;
@@ -276,6 +291,10 @@ export class EvaluationJourney {
         this.menu.innerHTML = '<section><span aria-hidden="true" style="font-size:64px">✦</span><h1>¡Gracias por participar!</h1><p>Ya terminamos nuestros juegos.<br>Ahora puedes descansar.</p><details><summary>Espacio para el especialista</summary><p>Los registros están asociados a esta evaluación. Se requiere iniciar sesión para consultar los indicadores.</p><button type="button">Ver indicadores de evaluación</button></details></section>';
         this.menu.querySelector('button')!.addEventListener('click', () => { this.flow.state = 'SPECIALIST_RESULTS'; this.menu?.remove(); this.openResults(this.flow.sessionId); });
         document.body.append(this.menu);
+        if (!this.closing && this.message.startsWith('¡Terminaste')) {
+            pointToNext(this.menu, !this.announced);
+            this.announced = true;
+        }
     }
     dispose(): void { this.disposed = true; this.unsubscribe(); this.host?.dispose(); this.host = null; this.cleanupScenario(); this.menu?.remove(); this.confirmation?.remove(); }
 }

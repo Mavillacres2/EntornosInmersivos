@@ -1,3 +1,5 @@
+import { activityIds } from "../flow/EvaluationFlow";
+import { SpecialistDataApi, type SessionDetail } from "../specialist/SpecialistDataApi";
 import type { Engine } from "@babylonjs/core";
 
 import { AnalysisApiClient } from "./api/AnalysisApiClient";
@@ -22,6 +24,10 @@ export interface EvaluationFinishResult {
 }
 
 export class AnalysisApplicationController {
+  private restored: string[] = [];
+  getCompletedScenarios(): string[] {
+    return [...new Set([...this.restored, ...this.dataSyncManager.getCompletedScenarios()])];
+  }
   private readonly apiClient = new AnalysisApiClient(ANALYSIS_CONFIG.apiBaseUrl);
   private readonly cameraManager = new CameraManager();
   private readonly mediaPipeManager = new MediaPipeManager(ANALYSIS_CONFIG);
@@ -51,6 +57,7 @@ export class AnalysisApplicationController {
   private activityCompletedHandler: (() => void) | null = null;
 
   constructor(engine: Engine) {
+    this.dataSyncManager.onResultSaved(result => this.trackingManager.photos.save(result.attemptId));
     this.trackingManager.setRenderFpsProvider(() => engine.getFps());
     this.setupView = new EvaluationSetupView({
       createSession: (participantCode) => this.createSession(participantCode),
@@ -96,6 +103,7 @@ export class AnalysisApplicationController {
     });
     this.unsubscribeActivityCompletion = this.activityContext.onEvent((event) => {
       if (event.type === "activity-result") {
+        this.trackingManager.pause();
         this.activityCompletedHandler?.();
       }
     });
@@ -115,8 +123,8 @@ export class AnalysisApplicationController {
         sink.onStateChange(state);
         const current = this.activityContext.getContext();
         if (current.attemptId !== attemptId || current.scenarioId !== scenarioId || current.activityState !== state) return;
-        if (this.cameraManager.getStatus().fullBody.streamActive) return;
-        if (["practice", "practice-feedback", "countdown", "running-block", "resting"].includes(state)) {
+        this.sessionManager.setState(state === "running-block" ? "analyzing" : "ready");
+        if (state === "running-block") {
           this.trackingManager.start();
         } else {
           this.trackingManager.pause();
@@ -126,7 +134,8 @@ export class AnalysisApplicationController {
   }
 
   clearActiveScenario(): void {
-    if (!this.cameraManager.getStatus().fullBody.streamActive) this.trackingManager.pause();
+    this.trackingManager.pause();
+    this.sessionManager.setState("ready");
     this.activityContext.clearActivity();
   }
 
@@ -135,6 +144,7 @@ export class AnalysisApplicationController {
   flushPending(): Promise<boolean> { return this.dataSyncManager.flushFinal(); }
   interruptActivity(reason: string): void {
     const context = this.activityContext.getContext();
+    if (context.attemptId) this.trackingManager.photos.discard(context.attemptId);
     this.dataSyncManager.recordBehaviorEvent('ACTIVITY_INTERRUPTED', { reason, activityState:context.activityState ?? 'exploring' });
     this.clearActiveScenario();
     void this.flushPending();
@@ -153,7 +163,7 @@ export class AnalysisApplicationController {
       (await this.sessionManager.ensureRemoteSession())
     ) {
       sessionFinished = await this.apiClient
-        .finishSession(session.sessionId, this.dataSyncManager.getCompletedScenarios())
+        .finishSession(session.sessionId, this.getCompletedScenarios())
         .then(() => true)
         .catch(() => false);
     }
@@ -161,6 +171,8 @@ export class AnalysisApplicationController {
     this.cameraManager.stopAll();
     this.mediaPipeManager.dispose();
     if (dataFlushed && sessionFinished) {
+      await this.trackingManager.photos.finish();
+      if (this.trackingManager.photos.failed) window.alert("Resultados guardados. Algunas imágenes locales no pudieron guardarse.");
       this.dataSyncManager.clearSentData();
       this.dataSyncManager.dispose();
     }
@@ -172,6 +184,7 @@ export class AnalysisApplicationController {
 
   dispose(): void {
     this.apiClient.stopMonitoring();
+    void this.trackingManager.photos.finish();
     this.trackingManager.dispose();
     this.dataSyncManager.dispose();
     this.mediaPipeManager.dispose();
@@ -223,14 +236,39 @@ export class AnalysisApplicationController {
         throw new Error("Hay una versión nueva. Recarga la página antes de crear la sesión.");
       }
     }
-    const session = await this.sessionManager.createSession(participantCode);
+    const code = participantCode.trim().toUpperCase();
+    const api = new SpecialistDataApi();
+    let previous: SessionDetail | undefined;
+    let page = 1;
+    while (true) {
+      const list = await api.listSessions({participantCode: code, status: "active", page, pageSize: 50});
+      const matches = list.items.filter(item => item.participantCode.toUpperCase() === code);
+      if (matches.length > 1 || (previous && matches.length)) throw new Error("Varias sesiones activas con este código. Revise el historial antes de continuar.");
+      const match = matches[0];
+      if (match) {
+        const detail = await api.getSession(match.sessionId);
+        if (detail.status !== "active" || detail.participantCode.toUpperCase() !== code ||
+            !Number.isFinite(Date.parse(detail.startedAt)) || detail.sessionId !== match.sessionId)
+          throw new Error("La sesión cambió. Actualice el historial antes de continuar.");
+        previous = detail;
+      }
+      if (page++ >= list.pagination.totalPages) break;
+    }
+    const interruptions = previous?.summary?.interruptions;
+    const excluded = new Set(Array.isArray(interruptions) ? interruptions.map(row => row?.attemptId).filter(Boolean) : []);
+    this.restored = [...new Set((previous?.activityResults ?? [])
+      .filter(item => item.activityId && activityIds[item.scenarioId as keyof typeof activityIds] === item.activityId && item.result && !excluded.has(item.attemptId))
+      .map(item => item.scenarioId))];
+    const password = this.setupView.photoPassword();
+    const session = await this.sessionManager.createSession(code, previous);
+    if (password) await this.trackingManager.photos.enable(session.sessionId,password);
 
     this.activityContext.startSession(
       session.sessionId,
       session.startedAtPerformance
     );
     this.sessionManager.setState("configuring-cameras");
-    this.setupView.setSessionCreated(session.participantCode);
+    this.setupView.setSessionCreated(session.participantCode, previous ? this.restored.length : undefined);
   }
 
   private async requestCameras(): Promise<void> {
@@ -335,8 +373,6 @@ export class AnalysisApplicationController {
     this.apiClient.stopMonitoring();
     this.setupView.remove();
     this.dataSyncManager.start();
-    if (this.cameraManager.getStatus().fullBody.streamActive) this.trackingManager.start();
-    this.sessionManager.setState("analyzing");
     this.onReady?.();
   }
 

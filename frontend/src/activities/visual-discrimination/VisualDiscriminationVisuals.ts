@@ -43,7 +43,7 @@ export class VisualDiscriminationVisuals {
     this.brand(ctx);
     ctx.fillStyle="#fbf5e8";fittedActivityTitle(ctx,title,88,1770);ctx.fillText(title,1024,185);
     if(state==="instructions") {
-      const actions=[['1','OBSERVA','Mira las tres caras'],['2','COMPARA','Dos son iguales'],['3','ELIGE',this.inputMode==='reticle-click'?'Apunta y haz clic':'Pulsa 1, 2 o 3']];
+      const actions=[['🙂 😮 🙂','MIRA','Mira las tres caras'],['🙂 🙂','COMPARA','Dos son iguales'],['😮','ELIGE',this.inputMode==='reticle-click'?'Haz clic en la distinta':'Pulsa 1, 2 o 3']];
       actions.forEach(([number,label,hint],index)=>{
         const x=232+index*548;
         roundedCard(ctx,x,335,492,330,30,"#444357","#93898c");
@@ -51,9 +51,10 @@ export class VisualDiscriminationVisuals {
         ctx.fillStyle="#fff5e5";ctx.font="800 46px Arial";ctx.fillText(label,x+246,510);
         ctx.fillStyle="#e2ded7";ctx.font="400 35px Arial";ctx.fillText(hint,x+246,590);
       });
-      ctx.fillStyle="#deded8";ctx.font="400 41px Arial";ctx.fillText("Elige la cara que no se repite.",1024,746);
-      roundedCard(ctx,559,833,930,106,27,"#e6c992","#f5e6c9");
-      ctx.fillStyle="#322f45";ctx.font="800 43px Arial";ctx.fillText("1  PARA PRACTICAR     ·     M  MENÚ",1024,886);
+      ctx.fillStyle="#deded8";ctx.font="400 41px Arial";ctx.fillText("La diferente puede estar a la izquierda, en el centro o a la derecha.",1024,739);
+      roundedCard(ctx,384,788,1280,106,27,"#e6c992","#f5e6c9");
+      ctx.fillStyle="#322f45";ctx.font="800 43px Arial";ctx.fillText(this.inputMode==="reticle-click"?"Haz clic en la pantalla para practicar":"Pulsa la tecla Enter para practicar",1024,842);
+      ctx.fillStyle="#fff5e5";ctx.font="400 34px Arial";ctx.fillText("Para volver al menú, pulsa la tecla M",1024,938);
     } else {
       ctx.fillStyle="#e5e4dd";ctx.font="500 48px Arial";
       const wrapped=lines.flatMap(line=>wrapActivityText(ctx,line,1740));

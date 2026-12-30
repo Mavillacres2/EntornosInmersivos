@@ -61,13 +61,16 @@ describe("servicios de visión", () => {
     manager.dispose();
   });
 
-  it("descarta mano parcial o lateralidad incierta y recupera 21 puntos sin inventarlos", () => {
+  it("conserva la palma visible sin usar la punta recortada y rechaza lateralidad incierta", () => {
     const service = new HandAnalysisService();
     const result = { landmarks: [points(21)], handedness: [[{ categoryName: "Left", score: 0.95 }]] };
     Object.assign(service, { model: { detectForVideo: () => result, close: () => undefined } });
     expect(service.analyze(video(), 0)[0]?.landmarks).toHaveLength(21);
     result.landmarks[0][20].x = 1.2;
-    expect(service.analyze(video(), 10)).toEqual([]);
+    expect(service.analyze(video(), 10)[0]?.landmarks[20]?.visibility).toBe(0);
+    result.landmarks[0][0].x = -0.01;
+    expect(service.analyze(video(), 15)).toEqual([]);
+    result.landmarks[0][0].x = 0.5;
     result.landmarks[0][20].x = 0.5;
     result.handedness[0][0].score = 0.4;
     expect(service.analyze(video(), 20)).toEqual([]);

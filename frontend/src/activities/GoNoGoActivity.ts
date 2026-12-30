@@ -344,6 +344,7 @@ export class GoNoGoActivity {
         this.metricsManager.getElapsedSessionTime(stimulusStartedAt)
     });
     this.telemetry?.onTrialStart({
+      onsetMs: stimulusStartedAt,
       trialNumber: this.currentBlockTrialNumber,
       globalTrialNumber: this.globalTrialNumber,
       stimulusId: stimulusType,

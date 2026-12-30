@@ -294,6 +294,7 @@ export class CPTActivity {
         this.metricsManager.getElapsedSessionTime(stimulusStartedAt)
     });
     this.telemetry?.onTrialStart({
+      onsetMs: stimulusStartedAt,
       trialNumber: this.currentBlockTrialNumber,
       globalTrialNumber: this.globalTrialNumber,
       stimulusId: stimulus,

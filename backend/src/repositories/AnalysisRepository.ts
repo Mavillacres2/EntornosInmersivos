@@ -1,3 +1,4 @@
+import { reduceTimeline, handCoverage } from "./Timeline.js";
 import type { Collection, Document } from "mongodb";
 
 import type { MongoDatabase } from "../database/MongoDatabase.js";
@@ -252,10 +253,11 @@ export class AnalysisRepository {
   async getSessionTimeline(sessionId: string, maxPoints: number): Promise<{
     samples: Document[];
     events: Document[];
+    trialCoverage: Document[];
+    handsByAttempt: ReturnType<typeof handCoverage>;
+    originalCount: number;
   }> {
     const { samples, events } = await this.getCollections();
-    const totalSamples = await samples.countDocuments({ sessionId });
-    const stride = Math.max(1, Math.ceil(totalSamples / maxPoints));
     const pipeline: Document[] = [
       { $match: { sessionId } },
       { $sort: { elapsedMs: 1 } },
@@ -269,6 +271,9 @@ export class AnalysisRepository {
         activityId: 1,
         blockNumber: 1,
         condition: 1,
+        "vision.body.handsTimestampMs": 1,
+        "vision.body.hands.side": 1,
+        "vision.body.hands.speed": 1,
         "upperCamera.head.movementMagnitude": 1,
         "upperCamera.head.orientationDeviation": 1,
         "upperCamera.head.onTaskOrientation": 1,
@@ -277,27 +282,31 @@ export class AnalysisRepository {
       } }
     ];
 
-    if (stride > 1) {
-      pipeline.push(
-        { $group: {
-          _id: { $floor: { $divide: ["$elapsedMs", stride * 200] } },
-          sample: { $first: "$$ROOT" }
-        } },
-        { $replaceRoot: { newRoot: "$sample" } },
-        { $sort: { elapsedMs: 1 } },
-        { $limit: maxPoints }
-      );
-    }
-
-    const [timelineSamples, timelineEvents] = await Promise.all([
+    const [timelineSamples, timelineEvents, trialCoverage] = await Promise.all([
       samples.aggregate(pipeline).toArray(),
       events
         .find({ sessionId }, { projection: { _id: 0, sessionId: 0, receivedAt: 0 } })
         .sort({ elapsedMs: 1 })
-        .toArray()
+        .toArray(),
+      samples.aggregate([
+        { $match: { sessionId, activityState: "running-block", globalTrialNumber: { $gt: 0 }, attemptId: { $type: "string" } } },
+        { $group: {
+          _id: { scenarioId: "$scenarioId", activityId: "$activityId", attemptId: "$attemptId" },
+          linked: { $addToSet: "$globalTrialNumber" },
+          withHead: { $addToSet: { $cond: [
+            { $and: [{ $eq: ["$upperCamera.head.available", true] }, { $isNumber: "$upperCamera.head.yaw" },
+              { $isNumber: "$upperCamera.head.pitch" }, { $isNumber: "$upperCamera.head.roll" }] },
+            "$globalTrialNumber", null
+          ] } }
+        } },
+        { $project: { _id: 0, scenarioId: "$_id.scenarioId", activityId: "$_id.activityId", attemptId: "$_id.attemptId",
+          linked: 1, withHead: { $setDifference: ["$withHead", [null]] } } }
+      ]).toArray()
     ]);
 
-    return { samples: timelineSamples, events: timelineEvents };
+    const handsByAttempt = handCoverage(timelineSamples);
+    const points = reduceTimeline(timelineSamples, maxPoints).map(({vision, ...point}) => point);
+    return { samples: points, events: timelineEvents, trialCoverage, handsByAttempt, originalCount: timelineSamples.length };
   }
 
   async getSamplesForSummary(sessionId: string): Promise<BehaviorSampleDto[]> {

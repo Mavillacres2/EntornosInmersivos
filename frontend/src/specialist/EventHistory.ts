@@ -2,7 +2,8 @@ import type { TimelineEvent } from "./SpecialistDataApi";
 
 const names = new Map(Object.entries({
   ACTIVITY_STARTED: "Inicio de actividad", ACTIVITY_INTERRUPTED: "Actividad interrumpida",
-  BLINK: "Parpadeo", HEAD_TURN: "Giro de cabeza", POSTURE_CHANGE: "Cambio de postura",
+  TRIAL_FACE_OBSERVED: "Primera orientación del ensayo", TRIAL_STARTED: "Inicio de ensayo", TRIAL_ENDED: "Fin de ensayo",
+  BLINK: "Cierre ocular", HEAD_TURN: "Giro de cabeza", POSTURE_CHANGE: "Cambio de postura",
   OFF_TASK_ORIENTATION_START: "Comenzó un desvío de cabeza",
   OFF_TASK_ORIENTATION_END: "Terminó un desvío de cabeza",
   RETURN_TO_TASK: "Retorno a la orientación inicial", LARGE_BODY_MOVEMENT: "Movimiento corporal amplio",

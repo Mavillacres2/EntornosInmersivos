@@ -60,12 +60,19 @@ function completeOrientationEpisodes(events:BehaviorEventDto[]):BehaviorEventDto
 }
 
 function postureSummary(samples: BehaviorSampleDto[]) {
+  const useBody = samples.some(s => s.trunkSource === "body-camera" || s.vision?.body != null);
   const angle = (key: "shoulderTiltDeg" | "trunkTiltDeg") => {
-    const values = samples.map(s => s.upperCamera.trunk.available ? s.upperCamera.trunk[key] : null)
+    const values = samples.map(s => {
+      if (key === "trunkTiltDeg" && useBody) {
+        const tilt = s.vision?.body?.torsoLateralTiltDegrees;
+        return s.fullBodyCamera.available && tilt != null ? Math.abs(tilt) : null;
+      }
+      return s.upperCamera.trunk.available ? s.upperCamera.trunk[key] : null;
+    })
       .filter((n): n is number => typeof n === "number" && Number.isFinite(n));
     return { count: values.length, mean: meanOrNull(values) };
   };
-  return { shoulders: angle("shoulderTiltDeg"), trunk: angle("trunkTiltDeg") };
+  return { source: useBody ? "CAM2" : "CAM1", shoulders: angle("shoulderTiltDeg"), trunk: angle("trunkTiltDeg") };
 }
 
 function buildScopedSummary(sessionId:string,samples:BehaviorSampleDto[],events:BehaviorEventDto[]):Document {
@@ -106,6 +113,12 @@ function buildScopedSummary(sessionId:string,samples:BehaviorSampleDto[],events:
     aggregationVersion: "availability-v2",
     measurementVersions: [...new Set(samples.map(sample => sample.measurementVersion ?? "legacy"))],
     posture: postureSummary(samples),
+    handCoverage: {
+      left: samples.filter(s => s.vision?.body?.hands.some(h => h.side === "left")).length,
+      right: samples.filter(s => s.vision?.body?.hands.some(h => h.side === "right")).length,
+      single: samples.filter(s => s.vision?.body?.hands.length === 1).length,
+      both: samples.filter(s => new Set(s.vision?.body?.hands.map(h => h.side)).size === 2).length
+    },
     upperBodyQuality: {
       headAvailable: samples.filter(s => s.upperCamera.head.available).length,
       headMotion: samples.filter(s => s.upperCamera.head.available && Number.isFinite(s.upperCamera.head.movementMagnitude)).length,
