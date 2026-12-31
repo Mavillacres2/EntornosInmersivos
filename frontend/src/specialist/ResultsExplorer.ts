@@ -1,5 +1,5 @@
 import type {SessionDetail, TimelineResponse, TimelineSample} from "./SpecialistDataApi";
-import {cognitiveIndicators, performanceByRound, distractorStarts} from "./ResultIndicators";
+import {recordedBlinks, cognitiveIndicators, performanceByRound, distractorStarts} from "./ResultIndicators";
 import {eventName} from "./EventHistory";
 import "./resultsExplorer.css";
 
@@ -58,27 +58,35 @@ function rounds(a:Activity,blocks:Block[]){
     const flags=group.map(t=>museum?true:a.activityId==="cpt"?t.isTarget:t.stimulusType==="go"?true:t.stimulusType==="no-go"?false:null);
     const go=flags.every(v=>typeof v==="boolean")?flags.filter(Boolean).length:null;
     const wait=go===null?null:flags.length-go;
-    return {b,c,r,go,wait,values:[r?.precision,pct(r?.omissions,go),pct(r?.errors,wait),r?.median,r?.cv,b.offTaskOrientationPercentage,b.headMovementMean,b.trunkMovementMean,b.globalMotorActivityMean]};
+    return {b:{...b,attemptId:a.attemptId} as Block,c,r,go,wait,values:[r?.precision,pct(r?.omissions,go),pct(r?.errors,wait),r?.median,r?.cv,b.offTaskOrientationPercentage,b.headMovementMean,b.trunkMovementMean,b.globalMotorActivityMean]};
   });
 }
+export function blockDifference(value:unknown,base:unknown,starts:number,reference:boolean){
+  if(reference)return starts?"Referencia con estímulos":finite(value)?"Referencia":"Sin datos";
+  if(!starts)return "Exposición sin confirmar";
+  if(!finite(value)||!finite(base))return "Sin comparación";
+  const diff=Math.round((value-base)*100)/100;
+  return diff===0?"Igual precisión":fmt(Math.abs(diff)," pp")+(diff>0?" más":" menos");
+}
+
 function comparison(items:Activity[],blocks:Block[],starts:(b:Row)=>number){
   const panel=el("section","","nxBox"), filters=el("div","","nxTools"), graph=el("div");
   const scenario=picker(filters,"Actividad",items.map(a=>label(a.scenarioId)));
-  const metric=picker(filters,"Indicador",["Aciertos","Omisiones / respuestas esperadas","Comisiones / esperas","Mediana de aciertos","Variabilidad de aciertos (CV)","Desvío de cabeza","Movimiento de cabeza","Movimiento de tronco","Actividad motora"]);
+  const metric=picker(filters,"Indicador",["Aciertos","Omisiones / respuestas esperadas","Comisiones / esperas","Mediana de aciertos","Variabilidad de aciertos (CV)","Desvío de cabeza","Movimiento de cabeza","Postura superior CAM1","Actividad motora"]);
   function update(){
     graph.replaceChildren();
     const a=items[scenario.selectedIndex];if(!a){graph.append("Sin actividades completadas.");return;}
     const i=metric.selectedIndex, rows=rounds(a,blocks);
-    const base=rows.find(x=>condition(x.c)==="Solo tarea")?.values[i];
+    const base=rows.find(x=>condition(x.c)==="Solo tarea"&&starts(x.b)===0)?.values[i];
     const unit=i===3?" ms":i<6?" %":"";
     const max=unit===" %"&&i!==4?100:Math.max(0,...rows.map(x=>x.values[i]).filter(finite));
     graph.append(el("h4",metric.selectedOptions[0]!.text+" · "+label(a.scenarioId)));
     for(const x of rows){
       const v=x.values[i], delta=finite(v)&&finite(base)?v-base:null;
-      const d=i===0?x.r?.total:i===1?x.go:i===2?x.wait:x.b.sampleCount;
-      const detail=condition(x.c)==="Solo tarea"?"Referencia":delta===null?"Sin comparación":(delta>0?"+":"")+fmt(delta,unit===" %"?" pp":unit);
+      const d=i===3||i===4?x.r?.timed:i===0?x.r?.total:i===1?x.go:i===2?x.wait:x.b.sampleCount;
+      const detail=i===0?blockDifference(v,base,starts(x.b),condition(x.c)==="Solo tarea"):!starts(x.b)&&condition(x.c)!=="Solo tarea"?"Exposición sin confirmar":condition(x.c)==="Solo tarea"?"Referencia":delta===null?"Sin comparación":(delta>0?"+":"")+fmt(delta,unit===" %"?" pp":unit);
       bar(graph,condition(x.c),v,max,fmt(v,unit)+" · "+detail);
-      graph.append(el("small","Ronda "+x.b.blockNumber+" · "+fmt(d)+(i<3?" oportunidades": " muestras corporales")+" · "+starts(x.b)+" inicios registrados"));
+      graph.append(el("small","Ronda "+x.b.blockNumber+" · "+fmt(d)+(i<3?" oportunidades":i<5?" aciertos cronometrados": " muestras corporales")+" · "+starts(x.b)+" inicios registrados"));
     }
     if(!rows.length||!rows.some(x=>finite(x.values[i])))graph.append(el("p","Sin datos comparables para este indicador."));
   }
@@ -236,19 +244,6 @@ export function organize(root:HTMLElement,session:SessionDetail,timeline:Timelin
     Array.from(breakdown.children).forEach((c,i)=>(c as HTMLElement).hidden=i!==chooser.selectedIndex);
   }
   chooser.onchange=pick;
-  const findings=el("div","","nxFindings");
-  function finding(title:string,text:string,i:number){
-    const article=el("article");article.append(el("strong",title),el("p",text),action("Ver evidencia",()=>{
-      if(i===1){chooser.selectedIndex=0;pick();}
-      if(i===2){
-        const controls=dist.querySelectorAll("select");
-        controls.forEach(c=>c.selectedIndex=0);
-        controls[0]?.dispatchEvent(new Event("change"));
-      }
-      jump(i);
-      if(i===3)motor.querySelector<HTMLButtonElement>("button")?.click();
-    }));findings.append(article);
-  }
   for(const [id,name] of worlds){
     const i=items.findIndex(a=>a.scenarioId===id),a=items[i];
     const card=action("",()=>{chooser.selectedIndex=i;pick();jump(1);});
@@ -296,19 +291,61 @@ export function organize(root:HTMLElement,session:SessionDetail,timeline:Timelin
     breakdown.append(box);
   });
   pick();
-  const first=items[0];
-  insights.append(el("small","ASISTENTE DE ANÁLISIS DE RESULTADOS"),el("h3","Hallazgos para revisión"),findings);
-  if(first){
-    const m=Object.fromEntries(cognitiveIndicators(first.activityId,first.result));
-    if(finite(m.Ensayos))finding("Desempeño · "+label(first.scenarioId),fmt(m["Respuestas correctas"])+" aciertos en "+fmt(m.Ensayos)+" ensayos.",1);
-    const rows=rounds(first,blocks),base=rows.find(x=>condition(x.c)==="Solo tarea"),other=rows.find(x=>condition(x.c)!=="Solo tarea"&&x.r);
-    if(base?.r&&other?.r)finding("Condiciones · "+label(first.scenarioId),"Aciertos en solo tarea "+fraction(base.r.hits,base.r.total)+" frente a "+fraction(other.r.hits,other.r.total)+" en "+condition(other.c)+".",2);
+  const report=el("section","","nxReport");
+  const intro=el("p",session.status==="finished"?"Sesión finalizada · Solo actividades con resultado disponible":"Informe provisional · Evaluación en curso","nxStatus");
+  report.append(intro);
+  function dimension(title:string,help:string,page:number){
+    const box=el("article","","nxDimension");
+    box.append(el("h4",title),el("p",help),action("Explorar detalle",()=>jump(page)));
+    report.append(box);
+    return box;
   }
-  if(finite(summary.offTaskOrientationPercentage))finding("Orientación de cabeza",fmt(summary.offTaskOrientationPercentage," %")+" de las orientaciones medidas presentaron desvío respecto a la calibración.",3);
-  if(finite(summary.handCoverage?.single))finding("Revisar visibilidad","Solo una mano visible en "+fmt(summary.handCoverage.single)+" de "+fmt(summary.sampleCount)+" muestras.",5);
-  if(finite(summary.dataQuality?.bodyMeasuredSamples))finding("Calidad de captura","Actividad de CAM2 disponible en "+fraction(summary.dataQuality.bodyMeasuredSamples,summary.sampleCount)+".",5);
-  if(!findings.childElementCount)findings.append("Sin registros suficientes para elaborar hallazgos.");
-  insights.append(el("small","Resumen descriptivo calculado con registros disponibles. La priorización local es opcional. No constituye un diagnóstico clínico."));
+  const attention=dimension("01 · Atención","Omisiones sobre oportunidades de responder. El tiempo típico es la mediana de respuestas correctas cronometradas.",1);
+  const inhibition=dimension("02 · Control inhibitorio","Comisiones sobre ensayos que exigían esperar. Los errores de selección del Museo se describen aparte.",1);
+  const motion=dimension("03 · Actividad motora","El desvío de cabeza se compara con la calibración. La visibilidad limita la interpretación del movimiento.",3);
+  const exposure=dimension("04 · Respuesta ante distractores","Precisión por bloque frente a solo tarea en la misma actividad. Una diferencia puede reflejar también el orden o la fatiga.",2);
+  function line(box:HTMLElement,name:string,text:string){
+    const row=el("div");
+    row.append(el("strong",name),el("span",text));
+    box.append(row);
+  }
+  line(motion,"CAM1 · Cabeza",fmt(summary.offTaskOrientationPercentage," %")+" de registros con desvío. No equivale a tiempo de desatención.");
+  line(motion,"CAM2 · Cobertura corporal",fraction(summary.dataQuality?.bodyMeasuredSamples,summary.sampleCount));
+  const hands=summary.handCoverage;
+  line(motion,"CAM2 · Muestras con cada mano visible","Izquierda "+fraction(hands?.left,summary.sampleCount)+" · Derecha "+fraction(hands?.right,summary.sampleCount)+". Una mano oculta no indica quietud.");
+  const eyes=recordedBlinks(timeline.events,interruptions);
+  line(motion,"CAM1 · Cierres oculares",eyes.total?fmt(eyes.total)+" eventos registrados · "+fmt(eyes.bilateral)+" bilaterales.":"Sin cierres válidos registrados. No se puede confirmar la frecuencia de parpadeo.");
+  line(motion,"Inclinación corporal · "+(summary.posture?.source??"origen sin identificar"),fmt(summary.posture?.trunk?.mean,"°")+" · "+fmt(summary.posture?.trunk?.count)+" mediciones válidas");
+  const order=Array.from(worlds.keys());
+  for(const a of [...items].sort((a,b)=>order.indexOf(a.scenarioId)-order.indexOf(b.scenarioId))){
+    const m=Object.fromEntries(cognitiveIndicators(a.activityId,a.result));
+    const museum=a.activityId==="visual-discrimination";
+    const name=label(a.scenarioId);
+    line(attention,name,fraction(m.Omisiones,museum?m.Ensayos:m["Ensayos de respuesta"])+" sin respuesta · Mediana "+fmt(m["Mediana de aciertos (ms)"]," ms")+" · DE "+fmt(m["Desviación estándar de aciertos (ms)"]," ms"));
+    line(inhibition,name,museum?fraction(m["Errores de selección"],m.Ensayos)+" de selección incorrecta":fraction(m["Errores de comisión"],m["Ensayos de espera"])+" con pulsación indebida");
+    const rows=rounds(a,blocks);
+    const base=rows.find(x=>condition(x.c)==="Solo tarea"&&starts(x.b)===0)?.r;
+    const group=el("section","","nxRoundGroup");
+    group.append(el("strong",name));
+    if(a.activityId==="cpt")group.append(el("small",a.result.protocolVersion==="cpt-balanced-v2"?"CPT equilibrado · 8 objetivos previstos por bloque de 32":"CPT anterior o sin versión · Revisar oportunidades por bloque"));
+    if(!rows.length)group.append(el("p","Sin desglose por bloques."));
+    for(const x of rows){
+      const n=starts(x.b);
+      const delta=blockDifference(x.r?.precision,base?.precision,n,condition(x.c)==="Solo tarea");
+      const row=el("div","","nxRound");
+      const metric=el("meter");
+      metric.min=0;metric.max=100;metric.value=x.r?.precision??0;
+      metric.setAttribute("aria-label","Precisión "+name+" "+condition(x.c));
+      row.append(el("span",x.b.blockNumber+" · "+condition(x.c)),x.r?metric:el("span","—"),el("span",fraction(x.r?.hits,x.r?.total)),el("small",n+" inicios · "+delta));
+      group.append(row);
+    }
+    exposure.append(group);
+  }
+  if(!items.length)for(const box of [attention,inhibition,exposure])box.append(el("p","Aún no hay actividades con resultado."));
+  line(exposure,"Orientación durante estímulos",fmt(summary.distractorResponseCount)+" eventos · Latencia media "+fmt(summary.meanDistractorOrientationLatencyMs," ms")+". La coincidencia temporal no demuestra causalidad.");
+  report.append(el("p","DE indica dispersión de los tiempos de acierto. pp significa puntos porcentuales. El guion indica información no disponible. Informe descriptivo y confidencial. Sin baremos clínicos ni valor diagnóstico. Requiere revisión profesional.","nxStatus"));
+  home.insertBefore(report,insights);
+  insights.hidden=!root.querySelector(".aiReview");
   move(".aiReview",insights);
   dist.append(comparison(items,blocks,starts));
   motor.append(body(summary,blocks,timeline.samples.filter(s=>s.activityState==="running-block"&&!excluded.has(s.attemptId))));
@@ -339,11 +376,5 @@ export function organize(root:HTMLElement,session:SessionDetail,timeline:Timelin
   }
   root.append(nav,...pages);
   root.classList.add("nxDashboard");open(0);
-  let closed:HTMLDetailsElement[]=[];
-  root.querySelector<HTMLButtonElement>("[data-print]")!.onclick=()=>{
-    closed=Array.from(root.querySelectorAll<HTMLDetailsElement>(".taskComparison details:not([open]),.linkAudit:not([open])"));
-    closed.forEach(d=>d.open=true);
-    window.addEventListener("afterprint",()=>closed.forEach(d=>d.open=false),{once:true});
-    window.print();
-  };
+  root.querySelector<HTMLButtonElement>("[data-print]")!.onclick=()=>window.print();
 }

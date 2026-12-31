@@ -1,6 +1,8 @@
+import { SpecialistAccess } from "./SpecialistAccess";
+import type { TimelineResponse } from "./SpecialistDataApi";
 import { readPhotos, storedPhotos } from "../analysis/PhotoEvidence";
 
-export async function attachPhotos(chart: HTMLElement, session: string, attempts: {attemptId?:string;scenarioId:string}[]) {
+export async function attachPhotos(chart: HTMLElement, session: string, attempts: {attemptId?:string;scenarioId:string}[], peaks?:TimelineResponse["peaks"]) {
   const count = document.createElement("p");
   count.className = "indicatorScope";
   chart.append(count);
@@ -14,7 +16,8 @@ export async function attachPhotos(chart: HTMLElement, session: string, attempts
     return;
   }
   const names:Record<string,string> = {"classroom":"Aula","space-station":"Estación","interactive-museum":"Museo"};
-  count.textContent = "Fotos locales cifradas · " + attempts.map(a =>
+  const legacy = rows.some(row=>!row.local);
+  count.textContent = "Fotos locales · " + attempts.map(a =>
     (names[a.scenarioId] ?? a.scenarioId) + " " + rows.filter(row=>row.id.split("/")[1]===a.attemptId).length
   ).join(" · ");
   const panel = document.createElement("details");
@@ -27,6 +30,9 @@ export async function attachPhotos(chart: HTMLElement, session: string, attempts
     <output aria-live="polite"></output><div></div>`;
   chart.append(panel);
   const input = panel.querySelector("input")!;
+  input.hidden = !legacy;
+  input.placeholder = "Frase de fotos anteriores";
+  if (legacy && rows.some(row=>row.local)) input.title="Déjela vacía para ver solo las fotos nuevas";
   const gallery = panel.querySelector("div")!;
   const status = panel.querySelector("output")!;
   const buttons = panel.querySelectorAll("button");
@@ -46,6 +52,9 @@ export async function attachPhotos(chart: HTMLElement, session: string, attempts
   }
   panel.ontoggle = () => { if (!panel.open) clear(); };
   buttons[1]!.onclick = async () => {
+    if (!await SpecialistAccess.request("session").then(r=>r.authorized).catch(()=>false)) {
+      status.textContent="Vuelva a iniciar sesión como especialista."; return;
+    }
     if (!confirm("¿Eliminar todas las imágenes de esta sesión en este navegador?")) return;
     clear();
     try { await storedPhotos(session,true); panel.remove(); count.textContent = "Fotos locales eliminadas."; }
@@ -60,6 +69,13 @@ export async function attachPhotos(chart: HTMLElement, session: string, attempts
     observer.observe(document.body,{subtree:true,childList:true});
     timer = window.setTimeout(clear,60000);
     try {
+      if (!(await SpecialistAccess.request("session")).authorized) {
+        status.textContent="Vuelva a iniciar sesión como especialista."; return;
+      }
+      if (current!==generation || !panel.open || !panel.isConnected) return;
+      if (!password && rows.every(row=>!row.local)) {
+        status.textContent="Estas fotos anteriores requieren su frase original."; return;
+      }
       const photos = await readPhotos(session,password);
       if (current!==generation || !panel.isConnected || !panel.open) return;
       if (!photos.length) { status.textContent = "Las imágenes ya no están disponibles."; return; }
@@ -76,11 +92,14 @@ export async function attachPhotos(chart: HTMLElement, session: string, attempts
         urls.push(image.src);
         const name = {head:"Cabeza",trunk:"Tronco",motor:"Movimiento corporal"}[p.signal];
         const origin = p.sourceTime == null ? "Captura anterior" : "Origen "+p.sourceTime.toFixed(1)+" ms";
-        button.append(image, (names[attempt.scenarioId] ?? attempt.scenarioId)+" · "+name+" · " +origin+" · Registro "+p.time.toFixed(1)+" ms · "+p.value.toFixed(3)+" · Ver en gráfica");
+        const peak = peaks?.find(row=>row.attempt===p.attempt && row.signal===p.signal);
+        const match = !peak ? "Sin referencia" : peak.value===p.value && peak.times.includes(p.time)
+          ? "Coincide con el máximo y su registro" : "Revisar discrepancia con el máximo o su registro";
+        button.append(image, match+" · ", (names[attempt.scenarioId] ?? attempt.scenarioId)+" · "+name+" · " +origin+" · Registro "+p.time.toFixed(1)+" ms · "+p.value.toFixed(3)+" · Ver en gráfica");
         button.onclick = () => chart.querySelector(".traceFilters")?.dispatchEvent(new CustomEvent("photo-time",
           {detail:{scenario:attempt.scenarioId,attempt:p.attempt,time:p.time,signal:p.signal,block:p.block}}));
         gallery.append(button);
       }
-    } catch { if (current===generation) status.textContent = "Verifique la frase o la vigencia de las imágenes."; }
+    } catch { if (current===generation) status.textContent = "Compruebe el acceso del especialista, la vigencia y, para fotos antiguas, la frase original."; }
   };
 }

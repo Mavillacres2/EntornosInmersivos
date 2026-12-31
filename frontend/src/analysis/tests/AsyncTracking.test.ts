@@ -21,6 +21,23 @@ function setup(){
 afterEach(()=>{vi.useRealTimers();vi.unstubAllGlobals();});
 
 describe("asynchronous analysis lifecycle",()=>{
+  it("CAM1 continúa mientras CAM2 está ocupada sin acumular capturas",async()=>{
+    const t=setup();
+    const analyzeFullBody=vi.fn(()=>new Promise(()=>{}));
+    Object.assign(t.media,{getPerformanceDiagnostics:()=>({execution:"worker"}),analyzeFullBody});
+    Object.assign(t.video,{currentTime:1,readyState:4,paused:false});
+    t.adapter.createTelemetrySink("classroom","go-no-go").onStateChange("running-block");
+    t.manager.start();
+    t.resolve(t.frame);
+    for (let i=1;i<=4;i++){
+      Object.assign(t.video,{currentTime:i});
+      t.fire(1000+i*100);
+      await vi.waitFor(()=>expect(t.callbacks.size).toBe(1));
+    }
+    expect(analyzeFullBody).toHaveBeenCalledOnce();
+    expect(t.media.analyzeUpperBodyStaggered).toHaveBeenCalledTimes(4);
+    t.manager.stop();
+  });
   it("guarda una lectura nueva del ensayo aunque no venza el intervalo de almacenamiento",async()=>{
     const t=setup();
     Object.assign(t.video,{currentTime:1,readyState:4,paused:false});

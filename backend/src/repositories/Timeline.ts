@@ -6,6 +6,23 @@ const signals = [
   (s: Document) => s.fullBodyCamera?.globalMotorActivity
 ];
 
+export function peakChecks(samples: Document[]) {
+  const peaks = new Map<string,{attempt:string;signal:string;value:number;times:number[]}>();
+  for (const sample of samples) {
+    if (sample.activityState !== "running-block" || !sample.attemptId) continue;
+    signals.forEach((read,index) => {
+      const value = read(sample);
+      if (!Number.isFinite(value) || value <= 0) return;
+      const signal = ["head","trunk","motor"][index]!;
+      const key = sample.attemptId+"/"+signal;
+      const peak = peaks.get(key);
+      if (!peak || value > peak.value) peaks.set(key,{attempt:sample.attemptId,signal,value,times:[sample.elapsedMs]});
+      else if (value === peak.value) peak.times.push(sample.elapsedMs);
+    });
+  }
+  return [...peaks.values()];
+}
+
 export function reduceTimeline(samples: Document[], limit: number): Document[] {
   if (samples.length <= limit) return samples;
   const selected = new Set<number>();

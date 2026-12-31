@@ -1,4 +1,4 @@
-import { reduceTimeline, handCoverage } from "./Timeline.js";
+import { reduceTimeline, handCoverage, peakChecks } from "./Timeline.js";
 import type { Collection, Document } from "mongodb";
 
 import type { MongoDatabase } from "../database/MongoDatabase.js";
@@ -254,6 +254,7 @@ export class AnalysisRepository {
     samples: Document[];
     events: Document[];
     trialCoverage: Document[];
+    peaks: ReturnType<typeof peakChecks>;
     handsByAttempt: ReturnType<typeof handCoverage>;
     originalCount: number;
   }> {
@@ -271,6 +272,7 @@ export class AnalysisRepository {
         activityId: 1,
         blockNumber: 1,
         condition: 1,
+        analysisPerformance: 1,
         "vision.body.handsTimestampMs": 1,
         "vision.body.hands.side": 1,
         "vision.body.hands.speed": 1,
@@ -306,7 +308,7 @@ export class AnalysisRepository {
 
     const handsByAttempt = handCoverage(timelineSamples);
     const points = reduceTimeline(timelineSamples, maxPoints).map(({vision, ...point}) => point);
-    return { samples: points, events: timelineEvents, trialCoverage, handsByAttempt, originalCount: timelineSamples.length };
+    return { peaks: peakChecks(timelineSamples), samples: points, events: timelineEvents, trialCoverage, handsByAttempt, originalCount: timelineSamples.length };
   }
 
   async getSamplesForSummary(sessionId: string): Promise<BehaviorSampleDto[]> {

@@ -48,6 +48,24 @@ function cpt(probability:number,fullSession=false){
 }
 
 describe('CPT keeps cognitive timing and results with the new mail presentation',()=>{
+  it("equilibra 32 letras y 8 objetivos por minuto sin depender de la rapidez",()=>{
+    const {h,metrics,sink}=cpt(.25,true);
+    h.startBlock(0);
+    for (let i=0;i<2700;i++) {
+      vi.advanceTimersByTime(100);
+      if (h.currentStimulus==="X" && i<1400) h.registerStudentResponse();
+    }
+    const trials=metrics.getSessionResults()!.trials;
+    expect(trials).toHaveLength(128);
+    for (let block=1;block<=4;block++) {
+      const rows=trials.filter(t=>t.blockNumber===block);
+      expect(rows).toHaveLength(32);
+      expect(rows.filter(t=>t.isTarget)).toHaveLength(8);
+      expect(rows.map(t=>t.stimulus).join("")).not.toContain("XX");
+      expect(rows.map(t=>t.stimulus).join("")).not.toMatch(/[^X]{7}/);
+    }
+    expect(sink.onActivityResult).toHaveBeenCalledWith(expect.objectContaining({protocolVersion:"cpt-balanced-v2"}));
+  });
   it('keeps four 60 second deadlines when the final stimulus is answered, with 10 second rests and unchanged practice',()=>{
     const {h,config,sink,metrics}=cpt(1,true);
     expect(config.practiceTrials).toBe(8);expect(config.restDurationMs).toBe(10000);

@@ -207,7 +207,7 @@ export class VirtualGuideManager {
     const next = this.root.querySelector<HTMLButtonElement>('[data-action="next"]')!;
     next.disabled = !this.flow.acknowledged;
     next.classList.toggle("readyToContinue", !next.disabled && !this.root.classList.contains("is-speaking"));
-    next.innerHTML = `${this.flow.index === this.clips.length - 1 ? 'Ir a las instrucciones' : 'Continuar'} ${worldIcon('arrow')}`;
+    next.innerHTML = `${this.flow.index === this.clips.length - 1 ? '¡Vamos a practicar!' : 'Continuar'} ${worldIcon('arrow')}`;
   }
   private advance(): void {
     if (!this.flow) return;

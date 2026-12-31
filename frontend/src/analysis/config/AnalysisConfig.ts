@@ -90,11 +90,11 @@ export const ANALYSIS_CONFIG: AnalysisConfig = {
 export const VISION_CONFIG = {
   faceConfidence: 0.55,
   poseConfidence: 0.55,
-  handConfidence: 0.6,
+  handConfidence: 0.5,
   handednessConfidence: 0.7,
   blinkCloseThreshold: 0.55,
   blinkOpenThreshold: 0.3,
-  faceRefreshMs: 60,
+  faceRefreshMs: 40,
   blinkMinDurationMs: 60,
   blinkMaxDurationMs: 600,
   blinkMaxSampleGapMs: 180,

@@ -46,6 +46,7 @@ export class AnalysisApplicationController {
     this.dataSyncManager,
     this.activityContext
   );
+  private inLab = false;
   private readonly setupView: EvaluationSetupView;
   private readonly debugOverlay: AnalysisDebugOverlay | null;
   private onReady: (() => void) | null = null;
@@ -62,6 +63,19 @@ export class AnalysisApplicationController {
     this.setupView = new EvaluationSetupView({
       createSession: (participantCode) => this.createSession(participantCode),
       requestCameras: () => this.requestCameras(),
+      laboratory: async open => {
+        if (open) {
+          this.inLab=true;
+          try { await this.requestCameras(); return; }
+          catch (error) { this.cameraManager.stopAll(); this.inLab=false; throw error; }
+        }
+        this.trackingManager.stopCameraPreview();
+        this.cameraManager.stopAll();
+        this.mediaPipeManager.resetUpperBodyAnalysis();
+        this.mediaPipeManager.resetBodyAnalysis();
+        this.inLab=false;
+        this.sessionManager.setState("idle");
+      },
       selectCamera: (role, deviceId) => this.selectCamera(role, deviceId),
       testCameras: () => this.testCameras(),
       calibrate: () => this.calibrate(),
@@ -85,6 +99,7 @@ export class AnalysisApplicationController {
       this.setupView.updateCameraStatus(status);
     });
     this.unsubscribeCameraDisconnect = this.cameraManager.onDisconnect((role) => {
+      if (this.inLab) return;
       this.dataSyncManager.recordBehaviorEvent("CAMERA_DISCONNECTED", {
         cameraRole: role,
         message: "La camara se desconecto durante la sesion."
@@ -92,6 +107,7 @@ export class AnalysisApplicationController {
       void this.syncCameraConfiguration();
     });
     this.unsubscribeCameraReconnect = this.cameraManager.onReconnect((role) => {
+      if (this.inLab) return;
       this.dataSyncManager.recordBehaviorEvent("CAMERA_RECONNECTED", {
         cameraRole: role,
         message: "La camara se recupero durante la sesion."
@@ -228,6 +244,7 @@ export class AnalysisApplicationController {
   }
 
   private async createSession(participantCode: string): Promise<void> {
+    if (this.inLab) throw new Error("Cierre el laboratorio antes de crear una sesión.");
     const script = document.querySelector<HTMLScriptElement>('script[type="module"][src*="/assets/index-"]');
     if (script) {
       const response = await fetch("/index.html", { cache: "no-store", signal: AbortSignal.timeout(3000) }).catch(() => null);
@@ -259,9 +276,9 @@ export class AnalysisApplicationController {
     this.restored = [...new Set((previous?.activityResults ?? [])
       .filter(item => item.activityId && activityIds[item.scenarioId as keyof typeof activityIds] === item.activityId && item.result && !excluded.has(item.attemptId))
       .map(item => item.scenarioId))];
-    const password = this.setupView.photoPassword();
+    const photosAllowed = this.setupView.photosAllowed();
     const session = await this.sessionManager.createSession(code, previous);
-    if (password) await this.trackingManager.photos.enable(session.sessionId,password);
+    if (photosAllowed) await this.trackingManager.photos.enable(session.sessionId);
 
     this.activityContext.startSession(
       session.sessionId,
@@ -377,6 +394,7 @@ export class AnalysisApplicationController {
   }
 
   private async syncCameraConfiguration(): Promise<void> {
+    if (this.inLab) return;
     const status = this.cameraManager.getStatus();
 
     await this.sessionManager.updateCameraConfiguration(

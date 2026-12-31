@@ -16,6 +16,7 @@ interface WorkerDependencies {
 export class MediaPipeManager {
   private readonly config: AnalysisConfig;
   private readonly dependencies: WorkerDependencies;
+  private bodyClient: VisionWorkerClient | null = null;
   private client: VisionWorkerClient | null = null;
   private fallback: MediaPipeRuntime | null = null;
   private initialized = false;
@@ -78,13 +79,14 @@ export class MediaPipeManager {
     this.sources.body.value = null;
     this.sources.body.id = 0;
     this.fallback?.resetBodyAnalysis();
-    void this.client?.request({ type: "reset-body" }).catch(() => {});
+    void this.bodyClient?.request({ type: "reset-body" }).catch(() => {});
   }
 
   dispose(): void {
     this.generation++;
     this.upperGeneration++;
     this.bodyGeneration++;
+    this.bodyClient?.dispose(); this.bodyClient = null;
     this.client?.dispose(); this.client = null;
     this.fallback?.dispose(); this.fallback = null;
     this.initialized = false;
@@ -118,7 +120,12 @@ export class MediaPipeManager {
     ));
     const client = new VisionWorkerClient(factory());
     this.client = client;
-    await client.request({ type: "initialize", config: this.config });
+    const body = new VisionWorkerClient(factory());
+    this.bodyClient = body;
+    await Promise.all([
+      client.request({ type: "initialize", config: this.config, role: "upper" }),
+      body.request({ type: "initialize", config: this.config, role: "body" })
+    ]);
   }
 
   private async analyze(mode: VisionMode, video: HTMLVideoElement, timestampMs: number, includeFaceLandmarks: boolean, observe?: ObserveFrame): Promise<UpperBodyAnalysisFrame | FullBodyAnalysisFrame> {
@@ -136,7 +143,7 @@ export class MediaPipeManager {
         : mode === "upper" ? this.fallback.analyzeUpperBody(video, timestampMs, includeFaceLandmarks)
           : this.fallback.analyzeUpperBodyStaggered(video, timestampMs, includeFaceLandmarks);
     }
-    const client = this.client;
+    const client = role === "body" ? this.bodyClient : this.client;
     if (!client) throw cancelledVisionRequest();
     const source = this.sources[role];
     if (source.value !== originalSource) {
@@ -150,13 +157,14 @@ export class MediaPipeManager {
       if (video.readyState >= 2 && width > 0 && height > 0) {
         image = await (this.dependencies.captureFrame ?? (input => createImageBitmap(input)))(video);
       }
-      if (!current() || client !== this.client) throw cancelledVisionRequest();
+      if (!current() || client !== (role === "body" ? this.bodyClient : this.client)) throw cancelledVisionRequest();
       if (image) observe?.(image);
       const response = await client.request({ type: "analyze", mode, image, width, height,
         currentTime, sourceId: source.id, timestampMs, includeFaceLandmarks }, image ? [image] : []);
-      if (!current() || client !== this.client) throw cancelledVisionRequest();
+      if (!current() || client !== (role === "body" ? this.bodyClient : this.client)) throw cancelledVisionRequest();
       if (response.type !== "frame") throw new Error("Respuesta de detección inesperada.");
-      this.diagnostics = response.diagnostics;
+      const {face,upperPose,hands,fullBodyPose} = response.diagnostics;
+      Object.assign(this.diagnostics, role === "upper" ? {face,upperPose} : {hands,fullBodyPose});
       return response.frame;
     } finally {
       // close() is harmless after transfer; it also covers cancellation and postMessage failures.

@@ -197,7 +197,7 @@ export class SpecialistResultsView {
     if(interruptions.length){const list=document.createElement('section');list.className='interruptionList';const title=document.createElement('h3');title.textContent='Intentos interrumpidos';list.append(title);for(const item of interruptions){const row=document.createElement('p');const phase=String(item.activityState??'');row.textContent=`${scenarioLabel(String(item.scenarioId))} · ${formatDuration(Number(item.elapsedMs))} desde el inicio de la sesión · ${phase==='running-block'?'Evaluación':phase.startsWith('practice')?'Práctica':phase==='resting'?'Descanso':phase==='exploring'?'Exploración':'Fuera de ronda o fase desconocida'}`;list.append(row);}detail.append(list);}
     const chart = detail.querySelector<HTMLElement>(".timelineChart")!;
     chart.appendChild(renderTimeline(timeline, interruptions));
-    void attachPhotos(chart,session.sessionId,session.activityResults ?? []).catch(()=>{});
+    void attachPhotos(chart,session.sessionId,session.activityResults ?? [], timeline.peaks).catch(()=>{});
     const timelineScope=document.createElement('p');timelineScope.className='indicatorScope';timelineScope.textContent='La gráfica y el CSV usan una selección de muestras de todas las fases, incluidas práctica e interrupciones. El resumen usa los registros completos de evaluación cuando están disponibles.';detail.querySelector('.timelineChart')!.before(timelineScope);
     detail.append(eventHistory(timeline.events, interruptions, scenarioLabel, formatDuration));
     const blinks = recordedBlinks(timeline.events, interruptions);
@@ -206,7 +206,19 @@ export class SpecialistResultsView {
     eyes.textContent = blinks.total
       ? "Cierres oculares en evaluación · " + blinks.total + " eventos registrados. Bilaterales · " + blinks.bilateral + ". " + (blinks.timed ? "Duración media de " + blinks.timed + " eventos con tiempo válido · " + formatNumber(blinks.mean) + " ms. " : "") +
         "Los cierres de un solo ojo requieren revisión."
-      : "Sin eventos de cierre ocular registrados en evaluación. Compruebe la cobertura antes de interpretar.";
+      : "Medición insuficiente para confirmar parpadeos. No se registraron cierres válidos. Esto no implica que el participante no haya parpadeado.";
+    const rates = timeline.samples.filter(row=>row.activityState==="running-block").map(row=>row.analysisPerformance);
+    const medianRate = (key:"faceFps"|"shoulderFps"|"handFps") => {
+      const values = rates.flatMap(rate=>typeof rate?.[key]==="number" ? [rate[key]] : []).sort((a,b)=>a-b);
+      if (!values.length) return "sin datos";
+      const mid = Math.floor(values.length/2);
+      return formatNumber((values[mid]! + values[Math.floor((values.length-1)/2)]!)/2);
+    };
+    if (rates.some(rate=>rate?.faceFps!=null)) {
+      eyes.textContent += " Lecturas por segundo (mediana de la serie visible) · ojos válidos " + medianRate("faceFps") +
+        " · pose superior " + medianRate("shoulderFps") + " · análisis de manos " +
+        (session.cameraConfiguration?.fullBodyCameraConfigured ? medianRate("handFps") : "CAM2 inactiva") + ".";
+    }
     guide.section.querySelector(".sectionHeader")!.after(eyes);
     if (session.cameraConfiguration?.fullBodyCameraConfigured && !Number(quality?.bodyMeasuredSamples)) {
       const warning = document.createElement("p");
@@ -243,7 +255,7 @@ export class SpecialistResultsView {
         const card = document.createElement("article");
         const visible = row.left + row.right - row.both;
         const line = (side:string, count:number, speed:number) =>
-          side + " · " + count + " visibles · " + (speed ? speed + " con velocidad" : "sin velocidad medible");
+          count === 0 ? side + " · Medición insuficiente (sin detecciones)" : side + " · " + count + " visibles · " + (speed ? speed + " con velocidad" : "sin velocidad medible");
         card.innerHTML = `<strong>${escapeHtml(scenarioLabel(row.scenarioId))}</strong>
           <p>Al menos una mano en <b>${visible} de ${row.total}</b> muestras (${Math.round(100 * visible / row.total)} %).</p>
           <p>${line("Izquierda",row.left,row.leftSpeed)}<br>${line("Derecha",row.right,row.rightSpeed)}</p>

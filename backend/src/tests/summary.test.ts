@@ -225,7 +225,7 @@ test("CAM2 determina el ángulo y una sola mano conserva su cobertura", () => {
   assert.equal(buildSessionSummary(sessionId,[sample],[]).evaluationOnly.posture.trunk.mean,null);
 });
 
-import { reduceTimeline, handCoverage } from "../repositories/Timeline.js";
+import { reduceTimeline, handCoverage, peakChecks } from "../repositories/Timeline.js";
 
 test("la gráfica conserva extremos, pausa y final incluso con datos nulos", () => {
   const rows = Array.from({length:2982}, (_,i)=>({
@@ -251,4 +251,13 @@ test("manos por intento excluyen práctica y distinguen velocidad cero y ausenci
     {...sample,vision:{body:{handsTimestampMs:50,hands:[]}}}]);
   assert.deepEqual(groups,[{...{scenarioId:"classroom",attemptId:"a"},total:3,checked:2,
     left:0,right:1,both:0,leftSpeed:0,rightSpeed:1}]);
+});
+
+test("picos por intento conservan empates y excluyen práctica", () => {
+  const row = (elapsedMs:number, movementMagnitude:number, attemptId="a", activityState="running-block") =>
+    ({elapsedMs,attemptId,activityState,upperCamera:{head:{movementMagnitude}}});
+  assert.deepEqual(peakChecks([row(1,9,"a","practice"),row(2,1),row(3,2),row(4,2),row(5,1,"b")]),[
+    {attempt:"a",signal:"head",value:2,times:[3,4]},
+    {attempt:"b",signal:"head",value:1,times:[5]}
+  ]);
 });

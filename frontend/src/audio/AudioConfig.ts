@@ -3,7 +3,7 @@ const AMBIENT_AUDIO_ROOT = `${AUDIO_ASSET_ROOT}/ambient`;
 const SPACE_AUDIO_ROOT = `${AUDIO_ASSET_ROOT}/space`;
 
 export const AUDIO_CONFIG = {
-  ambientVolume: 0.42,
+  ambientVolume: 0.55,
   baselineAmbientVolume: 0.18,
   distractorVolume: 0.34,
   stimulusCueVolume: 0.12,

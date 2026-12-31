@@ -29,6 +29,7 @@ export interface CPTBlockConfig {
 export interface CPTSessionConfig {
   targetLetter: string;
   targetProbability: number;
+  trialsPerBlock?: number;
   nonTargetLetters: string[];
   practiceTrials: number;
   countdownSeconds: number;
@@ -106,6 +107,7 @@ export interface CPTSessionResult {
 export const DEFAULT_CPT_SESSION_CONFIG: CPTSessionConfig = {
   targetLetter: "X",
   targetProbability: 0.25,
+  trialsPerBlock: 32,
   nonTargetLetters: [
     "A",
     "B",
@@ -182,9 +184,20 @@ export function generateCPTTrialSequence(
   config: CPTSessionConfig,
   randomSource: () => number = Math.random
 ): string[] {
-  return Array.from({ length: totalTrials }, () =>
-    generateCPTStimulus(config, randomSource)
-  );
+  const targets = Math.round(totalTrials * clampProbability(config.targetProbability));
+  const other = {...config,targetProbability:0};
+  const letters:string[] = [];
+  let previous = -2;
+  for (let i=0; i<targets; i++) {
+    const first = Math.floor(i*totalTrials/targets);
+    const end = Math.floor((i+1)*totalTrials/targets);
+    const start = first===previous+1 && end-first>1 ? first+1 : first;
+    const position = Math.min(end-1,start+Math.floor(randomSource()*(end-start)));
+    for (let j=first;j<end;j++) letters.push(j===position ? config.targetLetter : generateCPTStimulus(other,randomSource));
+    previous=position;
+  }
+  while (letters.length<totalTrials) letters.push(generateCPTStimulus(other,randomSource));
+  return letters;
 }
 
 function clampProbability(value: number): number {

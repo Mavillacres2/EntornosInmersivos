@@ -3,7 +3,7 @@ import type { ActivityContext } from "./types/BehaviorTypes";
 type Signal = "head" | "trunk" | "motor";
 export type SourceFrame = { image: HTMLCanvasElement; sourceTime: number };
 type Peak = { sourceTime?: number; signal: Signal; value: number; time: number; block: number | null; image: HTMLCanvasElement };
-type Stored = { id:string; session:string; expires:number; salt:Uint8Array<ArrayBuffer>; iv:Uint8Array<ArrayBuffer>; data:ArrayBuffer };
+type Stored = { id:string; session:string; expires:number; local?:boolean; salt:Uint8Array<ArrayBuffer>; iv:Uint8Array<ArrayBuffer>; data:ArrayBuffer };
 const day = 86400000;
 
 async function database() {
@@ -53,7 +53,7 @@ function params(row:Omit<Stored,"data">) {
 }
 
 export class PhotoEvidence {
-  private key?: CryptoKey;
+  private key?: CryptoKey | "local";
   private salt = crypto.getRandomValues(new Uint8Array(16));
   private maxima = new Map<string, number>();
   private peaks = new Map<string, Peak>();
@@ -61,9 +61,14 @@ export class PhotoEvidence {
   private session = "";
   failed = false;
 
-  async enable(session:string, password:string) {
+  async enable(session:string, password?:string) {
+    if (password === undefined) {
+      this.session=session;
+      this.key="local";
+      return;
+    }
     if (password.length < 14) throw new Error("Utilice una frase de al menos 14 caracteres.");
-    const current = await storedPhotos(session);
+    const current = (await storedPhotos(session)).filter(row=>!row.local);
     if (current.length) this.salt = current[0]!.salt;
     const key = await derive(password,this.salt);
     if (current.length) {
@@ -124,7 +129,9 @@ export class PhotoEvidence {
       const meta={id:this.session+"/"+id,session:this.session,expires:Date.now()+day,salt:this.salt,iv:crypto.getRandomValues(new Uint8Array(12))};
       const jpeg=await new Promise<Blob>((resolve,reject)=>peak.image.toBlob(b=>b?resolve(b):reject(),"image/jpeg",0.72));
       const header=new TextEncoder().encode(JSON.stringify({signal:peak.signal,value:peak.value,time:peak.time,block:peak.block,sourceTime:peak.sourceTime,version:2})+"\n");
-      const data=await crypto.subtle.encrypt(params(meta),key,await new Blob([header,jpeg]).arrayBuffer());
+      const bytes=await new Blob([header,jpeg]).arrayBuffer();
+      if (key==="local") return {...meta,local:true,data:bytes};
+      const data=await crypto.subtle.encrypt(params(meta),key,bytes);
       return {...meta,data};
     })).then(rows=>transaction(store=>rows.forEach(row=>store.put(row)))).catch(()=>{this.failed=true;});
     this.pending.add(work);
@@ -141,9 +148,10 @@ export class PhotoEvidence {
 export async function readPhotos(session:string,password:string) {
   const rows=await storedPhotos(session);
   if (!rows.length) return [];
-  const key=await derive(password,rows[0]!.salt);
-  return Promise.all(rows.map(async row=>{
-    const bytes=new Uint8Array(await crypto.subtle.decrypt(params(row),key,row.data));
+  const legacy=rows.find(row=>!row.local);
+  const key=legacy && password ? await derive(password,legacy.salt) : null;
+  return Promise.all(rows.filter(row=>row.local || key).map(async row=>{
+    const bytes=new Uint8Array(row.local ? row.data : await crypto.subtle.decrypt(params(row),key!,row.data));
     if (Date.now()>=row.expires) throw new Error();
     const split=bytes.indexOf(10);
     const info=JSON.parse(new TextDecoder().decode(bytes.slice(0,split))) as Omit<Peak,"image">;

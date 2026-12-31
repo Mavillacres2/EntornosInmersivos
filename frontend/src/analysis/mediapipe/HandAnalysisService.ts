@@ -2,7 +2,7 @@ import { visionImage } from "./VisionVideo";
 import type { VisionVideo } from "./VisionVideo";
 import { HandLandmarker } from "@mediapipe/tasks-vision";
 import { VISION_CONFIG } from "../config/AnalysisConfig";
-import type { HandDetection } from "../types/AnalysisTypes";
+import type { LandmarkPoint, HandDetection } from "../types/AnalysisTypes";
 
 type VisionFileset = Parameters<typeof HandLandmarker.createFromOptions>[0];
 
@@ -29,7 +29,7 @@ export class HandAnalysisService {
     }
   }
 
-  analyze(video: VisionVideo, timestamp: number): HandDetection[] {
+  analyze(video: VisionVideo, timestamp: number, pose?: LandmarkPoint[] | null): HandDetection[] {
     if (!this.model || video.readyState < 2 || !video.videoWidth || !video.videoHeight) return [];
     this.lastTimestamp = Math.max(timestamp, this.lastTimestamp + 0.001);
     try {
@@ -42,8 +42,15 @@ export class HandAnalysisService {
           points.some(p => ![p.x, p.y, p.z].every(Number.isFinite))) return;
         const inside = points.map(p => p.x >= 0 && p.x <= 1 && p.y >= 0 && p.y <= 1);
         if (![0,5,9,13,17].every(i => inside[i])) return;
-        const side = category.categoryName === "Left" ? "left" : category.categoryName === "Right" ? "right" : null;
+        let side: HandDetection["side"] | null = category.categoryName === "Left" ? "left" : category.categoryName === "Right" ? "right" : null;
         if (!side) return;
+        const left = pose?.[15], right = pose?.[16], wrist = points[0]!;
+        if (left && right && left.visibility >= 0.7 && right.visibility >= 0.7) {
+          const aspect = video.videoWidth / video.videoHeight;
+          const distance = (point: LandmarkPoint) => Math.hypot((point.x-wrist.x)*aspect,point.y-wrist.y);
+          const dl = distance(left), dr = distance(right);
+          if (Math.min(dl,dr) < 0.09 && Math.abs(dl-dr) > 0.08) side = dl < dr ? "left" : "right";
+        }
         const hand: HandDetection = { side, handednessConfidence: category.score,
           landmarks: points.map((p,i) => ({ x: p.x, y: p.y, z: p.z, visibility: inside[i] ? 1 : 0 })) };
         const existing = hands.findIndex(h => h.side === side);

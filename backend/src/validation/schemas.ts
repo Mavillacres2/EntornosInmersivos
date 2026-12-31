@@ -147,6 +147,9 @@ export const behaviorSampleSchema = z
     motorActivity: movementFeaturesSchema,
     analysisPerformance: z
       .object({
+        faceFps: finiteNumber.nonnegative().optional(),
+        shoulderFps: finiteNumber.nonnegative().optional(),
+        handFps: finiteNumber.nonnegative().optional(),
         upperAnalysisFps: finiteNumber.nonnegative(),
         fullBodyAnalysisFps: finiteNumber.nonnegative(),
         renderFps: nullableFiniteNumber

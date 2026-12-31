@@ -67,3 +67,45 @@ body:has(.resultsDashboard) #specialistApp .nxDashboard .nxLane button{display:b
 #specialistApp .nxDashboard .nxCard strong{font-size:17px}
 #specialistApp .nxDashboard .nxCard{padding:9px;font-size:11px}
 }
+
+.nxReport{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:18px;color:#153651}
+.nxReport .nxStatus,.nxDimension:nth-of-type(n+3){grid-column:1/-1}
+.nxReport .nxStatus{margin:0;background:#e8f4f4;border-radius:12px;padding:12px 18px;font-size:14px}
+.nxDimension{background:white;border:1px solid #dbe6ec;border-radius:20px;padding:22px;display:flex;flex-direction:column;gap:12px;min-width:0}
+.nxDashboard .nxDimension h4{margin:0;font-size:19px;color:#075f62}
+.nxDimension p,.nxDimension span{font-size:14px;line-height:1.55;color:#425b71;margin:0}
+.nxDimension>div,.nxRoundGroup{display:grid;gap:5px;border-top:1px solid #e1e9ee;padding-top:12px}
+.nxDimension .nxAction{order:2;align-self:start;margin-top:auto}
+.nxRound{display:grid;grid-template-columns:1fr 1fr 1.4fr 1.6fr;align-items:center;gap:10px;padding:5px 0}
+.nxRound meter{width:100%;accent-color:#047a71}
+.nxRound meter::-webkit-meter-optimum-value{background:#047a71}
+@media(max-width:850px){.nxReport{grid-template-columns:1fr}.nxRound{grid-template-columns:1fr 1fr}}
+@media print{
+body:has(.resultsDashboard) #specialistApp .nxDashboard .nxPage:not(#nxPage0),.nxDashboard .nxPage:not(#nxPage0),
+.nxDashboard #nxPage0>:not(.nxReport,.nxCards,.nxTitle){display:none!important}
+#specialistApp .nxDashboard #nxPage0 .nxReport{display:block}
+.nxDimension,.nxRoundGroup{break-inside:avoid;margin:6pt 0;padding:6pt;gap:2pt}
+.nxDimension:last-of-type{break-inside:auto}
+.nxReport :is(span,p,small,strong),.nxReport .nxStatus{font-size:10pt}
+.nxRound{grid-template-columns:1fr 1fr 1.4fr 1.6fr;padding:1pt}
+}
+
+.nxDashboard .nxRoundGroup{border-top:1px solid #d9e6eb;padding-top:12px}
+.nxDashboard .nxRound:nth-of-type(odd){background:#f3f8fa}
+.nxDashboard .nxRound{padding:6px 10px;border-radius:7px;font-variant-numeric:tabular-nums}
+.nxDashboard .nxDimension>div strong,.nxDashboard .nxRoundGroup>strong{color:#1b4461}
+@media print{
+  body:has(.resultsDashboard),#specialistApp:has(.resultsDashboard),#specialistApp .resultsDashboard{background:white!important}
+  #specialistApp .resultsDashboard::after{display:none!important}
+  #specialistApp .nxDashboard .nxDimension:nth-of-type(3){break-before:page}
+  #specialistApp .nxDashboard .nxDimension:nth-of-type(3)>div{display:grid;grid-template-columns:32% 1fr;padding:3pt 0}
+  #specialistApp .nxDashboard .nxRoundGroup{padding:4pt 0;margin:3pt 0;gap:1pt}
+  #specialistApp .nxDashboard .nxRound{padding:2pt 4pt}
+  #specialistApp .nxDashboard .nxReport .nxStatus{padding:6pt}
+  #specialistApp .nxDashboard .nxReport .nxDimension{margin:6pt 0}
+}
+
+@media print{
+  html:has(.resultsDashboard),body:has(.resultsDashboard) #specialistApp .specialistWorkspace{background:white!important}
+  #specialistApp .nxDashboard .nxDimension:nth-of-type(3)::before{content:"NEUROEXPLORA   /   INFORME CONFIDENCIAL";font-size:9pt;font-weight:bold;letter-spacing:1px}
+}

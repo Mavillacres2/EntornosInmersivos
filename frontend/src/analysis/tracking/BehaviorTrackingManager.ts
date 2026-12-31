@@ -54,6 +54,7 @@ export interface CameraQualityReport {
 }
 
 export interface AnalysisDebugLandmarks {
+  fresh?: {face:boolean; shoulders:boolean; body:boolean; hands:boolean; blinks:number};
   hands?: HandDetection[];
   headOrientation?: HeadOrientation | null;
   eyesDetected?: boolean;
@@ -129,6 +130,9 @@ export class BehaviorTrackingManager {
   private lastPreviewErrorAt = 0;
   private lastUpperAnalysisAt = 0;
   private lastFullBodyAnalysisAt = 0;
+  private bodyPending: number | null = null;
+  private modelFrames = {face:0, shoulders:0, hands:0};
+  private modelRates = {faceFps:0, shoulderFps:0, handFps:0};
   private lastStorageSampleAt = 0;
   private lastObservedTrial = "";
   private lastSampledTrial = "";
@@ -468,6 +472,8 @@ export class BehaviorTrackingManager {
     this.lastUpperProgressAt = performance.now();
     this.lastFullBodyAnalysisAt = 0;
     this.analysisPreferredRole = "upper-body";
+    this.modelFrames = {face:0, shoulders:0, hands:0};
+    this.modelRates = {faceFps:0, shoulderFps:0, handFps:0};
     this.lastStorageSampleAt = 0;
     this.lastObservedTrial = "";
     this.lastSampledTrial = "";
@@ -507,6 +513,7 @@ export class BehaviorTrackingManager {
 
   getPerformance(): AnalysisPerformanceSnapshot {
     return {
+      ...this.modelRates,
       upperAnalysisFps: this.upperAnalysisFps,
       fullBodyAnalysisFps: this.fullBodyAnalysisFps,
       renderFps: this.renderFpsProvider?.() ?? null
@@ -568,6 +575,7 @@ export class BehaviorTrackingManager {
   }
 
   private async processPreviewFrame(timestampMs: number, generation: number): Promise<void> {
+    const fresh={face:false,shoulders:false,body:false,hands:false,blinks:0};
     try {
       const upperInterval =
         1000 / Math.max(1, 2 * this.config.mediaPipe.upperAnalysisFps);
@@ -595,6 +603,9 @@ export class BehaviorTrackingManager {
             true
           );
           if (!this.previewActive || generation !== this.previewGeneration) return;
+          fresh.face=frame.faceUpdated;
+          fresh.shoulders=frame.poseUpdated;
+          fresh.blinks=frame.blinkEvents?.length ?? 0;
           this.latestUpperPoseDebug = frame.poseLandmarks;
           this.latestUpperFaceDebug = frame.faceLandmarks;
           this.latestHeadOrientation = frame.headOrientation;
@@ -614,6 +625,8 @@ export class BehaviorTrackingManager {
           const frame = await this.mediaPipeManager.analyzeFullBody(video, timestampMs);
           if (!this.previewActive || generation !== this.previewGeneration) return;
 
+          fresh.body=!!frame.poseUpdated;
+          fresh.hands=!!frame.handsUpdated;
           this.latestFullBodyPoseDebug = frame.poseLandmarks;
           this.latestHands = frame.hands ?? [];
           this.handError = frame.handError ?? null;
@@ -629,7 +642,7 @@ export class BehaviorTrackingManager {
       }
 
       if (selectedRole) {
-        this.previewListener?.(this.getDebugLandmarks());
+        this.previewListener?.({...this.getDebugLandmarks(),fresh});
       }
     } catch (error) {
       if (isVisionCancellation(error) || !this.previewActive || generation !== this.previewGeneration) return;
@@ -656,11 +669,19 @@ export class BehaviorTrackingManager {
       const upperDue = timestampMs - this.lastUpperAnalysisAt >= upperInterval;
       const fullBodyDue =
         timestampMs - this.lastFullBodyAnalysisAt >= fullBodyInterval;
-      const selectedRole = selectAnalysisRole(
-        upperDue,
-        fullBodyDue,
-        this.analysisPreferredRole
-      );
+      const independent = execution === "worker";
+      if (independent && fullBodyDue && this.bodyPending !== generation) {
+        this.bodyPending = generation;
+        void this.processFullBody(timestampMs, generation, context).catch(error => {
+          if (!isVisionCancellation(error) && generation === this.analysisGeneration && timestampMs - this.lastAnalysisErrorAt >= 5000) {
+            this.lastAnalysisErrorAt = timestampMs;
+            this.recordTrackedEvent(context,"ANALYSIS_ERROR",{cameraRole:"full-body",message:"Error de análisis de CAM2"});
+          }
+        }).finally(() => {
+          if (this.bodyPending === generation) this.bodyPending = null;
+        });
+      }
+      const selectedRole = selectAnalysisRole(upperDue, !independent && fullBodyDue, this.analysisPreferredRole);
 
       if (selectedRole === "upper-body") {
         this.analysisPreferredRole = "full-body";
@@ -784,6 +805,8 @@ export class BehaviorTrackingManager {
         endTime: blinkContext.elapsedSessionTimeMs
       }, blinkContext.elapsedSessionTimeMs, blinkContext);
     }
+    if (frame.faceUpdated && frame.eyes) this.modelFrames.face++;
+    if (frame.poseUpdated && frame.poseLandmarks) this.modelFrames.shoulders++;
     if (frame.faceUpdated || frame.poseUpdated) this.upperFrameCount += 1;
 
     if (frame.faceUpdated) {
@@ -897,6 +920,7 @@ export class BehaviorTrackingManager {
     this.handError = frame.handError ?? null;
     const axis = calculateBodyAxis(frame.poseLandmarks, this.config.mediaPipe.minimumVisibility,
       video.videoHeight > 0 ? video.videoWidth / video.videoHeight : 1);
+    if (frame.handsUpdated && frame.handsTimestampMs === timestampMs) this.modelFrames.hands++;
     const hands = frame.handsUpdated !== false || this.latestHands.length === 0
       ? this.handExtractor.extract(this.latestHands, frame.handsTimestampMs ?? timestampMs)
       : this.latestVision.body?.hands ?? [];
@@ -1124,6 +1148,12 @@ export class BehaviorTrackingManager {
       return;
     }
 
+    this.modelRates = {
+      faceFps: this.modelFrames.face * 1000 / elapsed,
+      shoulderFps: this.modelFrames.shoulders * 1000 / elapsed,
+      handFps: this.modelFrames.hands * 1000 / elapsed
+    };
+    this.modelFrames = {face:0, shoulders:0, hands:0};
     this.upperAnalysisFps = (this.upperFrameCount * 1000) / elapsed;
     this.fullBodyAnalysisFps = (this.fullBodyFrameCount * 1000) / elapsed;
     this.upperFrameCount = 0;

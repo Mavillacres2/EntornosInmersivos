@@ -172,7 +172,7 @@ export function distractorStarts(events: TimelineEvent[], interruptions: Data[],
     (!evaluationOnly || ((!event.attemptId || !excluded.has(event.attemptId)) &&
       (event.activityState === undefined || event.activityState === "running-block"))));
   return (block: Data) => starts.filter(event =>
-    event.scenarioId === block.scenarioId && event.blockNumber === block.blockNumber).length;
+    (!block.attemptId || !event.attemptId || event.attemptId === block.attemptId) && event.scenarioId === block.scenarioId && event.blockNumber === block.blockNumber).length;
 }
 
 export function performanceByRound(activity: string, result: Data, block: number, condition: string) {
@@ -193,7 +193,7 @@ export function performanceByRound(activity: string, result: Data, block: number
   return {
     hits, total: trials.length, precision: 100 * hits / trials.length,
     omissions: count(omissions), errors: museum && count(omissions) === null ? null : count(errors),
-    median: values["Mediana de aciertos (ms)"], cv: values["Coeficiente de variación de aciertos"]
+    timed: values["Aciertos cronometrados"], median: values["Mediana de aciertos (ms)"], cv: values["Coeficiente de variación de aciertos"]
   };
 }
 

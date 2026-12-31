@@ -142,8 +142,8 @@ export class ClassroomScene {
     this.scene = scene;
     this.guide = new VirtualGuideManager(scene, {
       theme: 'classroom', quality: getExplorationQuality(),
-      beforeOpen: () => { this.cameraManager?.disablePointerLock(); this.audioManager?.stopAmbientAudio(); },
-      onClose: () => this.checkpoint?.requireExit(), onMenu: this.onReturnToMenu,
+      beforeOpen: () => { this.cameraManager?.disablePointerLock(); this.audioManager?.setAmbientVolume(0.12); },
+      onClose: () => { this.audioManager?.setAmbientVolume(0.55); this.checkpoint?.requireExit(); }, onMenu: this.onReturnToMenu,
       onComplete: () => { void this.beginEvaluationFlow(); }
     });
     this.checkpoint = new ActivityCheckpoint(scene, CHECKPOINT_POSITIONS.classroom,
@@ -357,7 +357,13 @@ export class ClassroomScene {
       metricsManager,
       distractorManager,
       config: DEFAULT_GO_NO_GO_SESSION_CONFIG,
-      telemetry: this.telemetry ?? undefined
+      telemetry: this.telemetry ? {
+          ...this.telemetry,
+          onStateChange: state => {
+            this.audioManager?.setActivityAmbience(state);
+            this.telemetry?.onStateChange(state);
+          }
+        } : undefined
     });
 
     this.activity.showInstructions();

@@ -16,7 +16,10 @@ import {
   hasVisibleLandmarks
 } from "./LandmarkOverlayRenderer";
 
+import { CameraLab } from "./CameraLab";
+
 export interface EvaluationSetupHandlers {
+  laboratory?(open:boolean):Promise<void>;
   createSession(participantCode: string): Promise<void>;
   requestCameras(): Promise<void>;
   selectCamera(role: PhysicalCameraRole, deviceId: string | null): Promise<void>;
@@ -26,6 +29,8 @@ export interface EvaluationSetupHandlers {
 }
 
 export class EvaluationSetupView {
+  private lab?: CameraLab;
+  private labTick = 0;
   private lastShoulders: AnalysisDebugLandmarks["upperPose"] = null;
   private lastShoulderTime = 0;
 
@@ -121,12 +126,21 @@ export class EvaluationSetupView {
           <p class="setupHint" id="participantHint">Utiliza el código asignado al participante, sin nombres ni apellidos.</p>
         </div>
 
+        <details class="setupHelp" id="cameraLab">
+          <summary>Laboratorio de cámaras · sin crear una sesión</summary>
+          <p>Use esta prueba con un adulto antes de introducir el código. No se guardan fotos ni mediciones. Seleccione CAM2 en la vista previa para comprobar el cuerpo.</p>
+          <p>Empiece mirando al centro. Parpadee cinco veces, haga dos giros volviendo al centro y muestre las manos por separado y juntas. Compare los conteos con lo realizado. Reinicie y pruebe el encuadre habitual con teclado y ratón.</p>
+          <button type="button" id="labToggle">Abrir cámaras de prueba</button>
+          <button type="button" id="labReset" hidden>Reiniciar conteo</button>
+          <div id="labStats"></div>
+          <small>Visibilidad en lecturas nuevas. Verde ≥ 85 %, naranja 50–84 %, rojo &lt; 50 %, gris menos de 4 lecturas. Son referencias técnicas de encuadre. Una mano oculta no significa inmovilidad.</small>
+        </details>
         <details open class="setupHelp" id="photoOptions">
           <summary>Antes de crear la sesión · Fotos opcionales de movimiento</summary>
           <p>Solo pruebas técnicas con adultos. No habilite con menores hasta contar con aprobación institucional, consentimiento específico del representante y asentimiento del niño. Sin fotos se obtienen los mismos indicadores.</p>
-          <p>Hasta tres imágenes por intento completado durante rondas evaluadas. Solo en este navegador, cifradas por 24 h. La frase es independiente y no se recupera. Puede eliminarlas desde Resultados.</p>
+          <p>Hasta tres imágenes por intento completado durante rondas evaluadas. Solo en este navegador durante 24 h. Se guardan sin cifrar. Use un perfil privado del especialista en un equipo protegido. Puede eliminarlas desde Resultados.</p>
           <label><input type="checkbox" id="photoConsent"> Confirmo que es una prueba con adulto y tengo autorización expresa documentada para guardar imágenes.</label>
-          <label>Frase exclusiva de esta sesión <input type="password" autocomplete="new-password" id="photoPassword" placeholder="Mínimo 14 caracteres"></label>
+
         </details>
         <p class="setupHint">CAM1 · La línea celeste une los hombros detectados. La blanca punteada marca la horizontal. Si el desnivel persiste, nivele la cámara y compruebe el encuadre con ambos brazos relajados.</p>
         <div class="setupToolbar">
@@ -193,6 +207,19 @@ export class EvaluationSetupView {
     root.querySelector(".setupShell")?.append(createPrivacyFooter());
     this.captureElements();
     this.registerHandlers();
+    const toggle=root.querySelector<HTMLButtonElement>("#labToggle")!;
+    const reset=root.querySelector<HTMLButtonElement>("#labReset")!;
+    const stats=root.querySelector<HTMLElement>("#labStats")!;
+    reset.onclick=()=>{ if (this.lab) { this.lab=new CameraLab(); stats.replaceChildren(); } };
+    toggle.onclick=()=>void this.runAction(async()=>{
+      const open=!this.lab;
+      await this.handlers.laboratory?.(open);
+      this.lab=open ? new CameraLab() : undefined;
+      reset.hidden=!open;
+      toggle.textContent=open ? "Cerrar cámaras de prueba" : "Abrir cámaras de prueba";
+      stats.replaceChildren();
+      this.setMessage(open ? "Prueba local activa. Cierre las cámaras de prueba antes de crear la sesión." : "Prueba terminada. Ya puede crear la sesión.");
+    });
   }
 
   attachVideo(role: PhysicalCameraRole, video: HTMLVideoElement): void {
@@ -228,6 +255,14 @@ export class EvaluationSetupView {
   }
 
   updateLandmarks(landmarks: AnalysisDebugLandmarks): void {
+    if (this.lab) {
+      this.lab.observe(landmarks);
+      if (performance.now()-this.labTick>350) {
+        this.labTick=performance.now();
+        const host=this.root?.querySelector<HTMLElement>("#labStats");
+        if (host) this.lab.render(host,this.fullCameraActive);
+      }
+    }
     const status = this.root?.querySelector("#visionDetectionStatus");
     if (status) {
       const labels: [string, boolean][] = [
@@ -257,15 +292,10 @@ export class EvaluationSetupView {
     );
   }
 
-  photoPassword(): string {
-    const consent = this.root?.querySelector<HTMLInputElement>("#photoConsent");
-    const field = this.root?.querySelector<HTMLInputElement>("#photoPassword");
-    if (!consent?.checked || !field) return "";
-    const password = field.value.trim();
-    if (password.length < 14 || !globalThis.crypto?.subtle || !globalThis.indexedDB)
-      throw new Error("Para imágenes use HTTPS o localhost, almacenamiento local y una frase de 14 caracteres o más.");
-    field.value = "";
-    return password;
+  photosAllowed(): boolean {
+    const allowed = !!this.root?.querySelector<HTMLInputElement>("#photoConsent")?.checked;
+    if (allowed && !globalThis.indexedDB) throw new Error("El navegador no permite guardar imágenes locales.");
+    return allowed;
   }
 
   setSessionCreated(participantCode: string, completed?: number): void {
@@ -278,6 +308,7 @@ export class EvaluationSetupView {
         : "Fotos desactivadas · Solo se guardarán indicadores y resultados.";
       options.replaceWith(note);
     }
+    this.root?.querySelector("#cameraLab")?.remove();
     this.sessionCreated = true;
     this.updateSteps(2);
 
@@ -304,6 +335,7 @@ export class EvaluationSetupView {
     }
     const changed = this.selectedUpper !== status.upperBody.selectedDeviceId;
     const fullChanged = this.selectedFull !== status.fullBody.selectedDeviceId;
+    if ((changed || fullChanged) && this.lab) this.lab=new CameraLab();
     if (changed || fullChanged || (this.upperCameraActive && !status.upperBody.streamActive) ||
       (this.fullCameraActive && !status.fullBody.streamActive)) this.invalidateCalibration();
     this.selectedUpper = status.upperBody.selectedDeviceId;
@@ -316,11 +348,11 @@ export class EvaluationSetupView {
 
     if (this.upperSelect) {
       this.canSelectUpper = status.permissionGranted && status.devices.length > 0;
-      this.upperSelect.disabled = this.busy || !this.canSelectUpper;
+      this.upperSelect.disabled = this.busy || (!this.sessionCreated && !this.lab) || !this.canSelectUpper;
     }
     if (this.fullSelect) {
       this.canSelectFull = status.permissionGranted && status.devices.length >= 2;
-      this.fullSelect.disabled = this.busy || !this.canSelectFull;
+      this.fullSelect.disabled = this.busy || (!this.sessionCreated && !this.lab) || !this.canSelectFull;
     }
 
     if (!this.framingChecked || changed || fullChanged) {
@@ -329,7 +361,7 @@ export class EvaluationSetupView {
     }
 
     if (this.testButton) {
-      this.testButton.disabled = this.busy || !status.upperBody.streamActive;
+      this.testButton.disabled = !this.sessionCreated || this.busy || !status.upperBody.streamActive;
     }
     if (this.calibrateButton) {
       this.calibrateButton.disabled = this.busy || !status.upperBody.streamActive || !this.framingChecked;
@@ -407,8 +439,10 @@ export class EvaluationSetupView {
 
   setBusy(busy: boolean): void {
     this.busy = busy;
-    if (this.upperSelect) this.upperSelect.disabled = busy || !this.canSelectUpper;
-    if (this.fullSelect) this.fullSelect.disabled = busy || !this.canSelectFull;
+    const toggle=this.root?.querySelector<HTMLButtonElement>("#labToggle");
+    if (toggle) toggle.disabled=busy;
+    if (this.upperSelect) this.upperSelect.disabled = busy || (!this.sessionCreated && !this.lab) || !this.canSelectUpper;
+    if (this.fullSelect) this.fullSelect.disabled = busy || (!this.sessionCreated && !this.lab) || !this.canSelectFull;
     [
       this.createSessionButton,
       this.permissionButton,
@@ -431,6 +465,7 @@ export class EvaluationSetupView {
     if (this.fullVideo) this.fullVideo.srcObject = null;
     this.fullCapture = null;
     this.upperCapture = null;
+    this.lab=undefined;
     this.root?.remove();
     this.root = null;
     this.upperVideo = null;
@@ -613,7 +648,7 @@ export class EvaluationSetupView {
 
   private getDefaultDisabledState(button: HTMLButtonElement): boolean {
     if (button === this.createSessionButton) {
-      return this.sessionCreated;
+      return this.sessionCreated || !!this.lab;
     }
 
     if (button === this.permissionButton) {
@@ -626,7 +661,7 @@ export class EvaluationSetupView {
 
     if (button === this.calibrateButton) return !this.upperCameraActive || !this.framingChecked;
     if (button === this.testButton) {
-      return !this.upperCameraActive;
+      return !this.sessionCreated || !this.upperCameraActive;
     }
 
     return false;

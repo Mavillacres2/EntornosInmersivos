@@ -74,7 +74,7 @@ export class MediaPipeRuntime {
     );
   }
 
-  async initialize(): Promise<void> {
+  async initialize(role?: "upper" | "body"): Promise<void> {
     if (this.initialized) {
       return;
     }
@@ -84,7 +84,7 @@ export class MediaPipeRuntime {
     }
 
     const generation = this.generation;
-    this.initializationPromise = this.initializeModels(generation);
+    this.initializationPromise = this.initializeModels(generation, role);
 
     try {
       await this.initializationPromise;
@@ -197,7 +197,10 @@ export class MediaPipeRuntime {
         this.nextBodyAnalysis = "hands";
         poseUpdated = true;
       } else {
-        this.cachedHands = this.measure("hands", () => this.handService.analyze(video, timestampMs));
+        const detectedAt = this.cachedBodyPose.diagnostics.detectionTimestampMs;
+        const pose = detectedAt !== null && timestampMs >= detectedAt && timestampMs - detectedAt <= 250
+          ? this.cachedBodyPose.landmarks : null;
+        this.cachedHands = this.measure("hands", () => this.handService.analyze(video, timestampMs, pose));
         this.handsTimestamp = timestampMs;
         this.nextBodyAnalysis = "pose";
         handsUpdated = true;
@@ -263,7 +266,7 @@ export class MediaPipeRuntime {
     this.upperVideoSource = video.srcObject;
   }
 
-  private async initializeModels(generation: number): Promise<void> {
+  private async initializeModels(generation: number, role?: "upper" | "body"): Promise<void> {
     const fileset = await FilesetResolver.forVisionTasks(
       this.config.mediaPipe.wasmBaseUrl
     );
@@ -275,7 +278,8 @@ export class MediaPipeRuntime {
       [this.handService, this.config.mediaPipe.handModelUrl ?? ANALYSIS_CONFIG.mediaPipe.handModelUrl!],
       [this.fullBodyPoseService, this.config.mediaPipe.fullBodyPoseModelUrl]
     ] as const;
-    for (const [detector, modelUrl] of detectors) {
+    const selected = role === "upper" ? detectors.slice(0,2) : role === "body" ? detectors.slice(2) : detectors;
+    for (const [detector, modelUrl] of selected) {
       if (generation !== this.generation) throw new Error("Inicialización de visión cancelada.");
       await detector.initialize(fileset, modelUrl);
     }

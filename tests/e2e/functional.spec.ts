@@ -1,7 +1,7 @@
 import { test, expect, type Page } from "@playwright/test";
 const api = "http://127.0.0.1:3101/api";
 
-async function singleCameraSetup(page: Page): Promise<void> {
+async function singleCameraSetup(page: Page, lab=false): Promise<void> {
   // Camera pixels and Worker replies are synthetic; no participant data is saved.
   await page.route("**/api/**", route => route.fulfill({ json: {} }));
   await page.route("**/api/sessions?*", route => route.fulfill({ json: {items:[],pagination:{totalPages:0}} }));
@@ -34,6 +34,10 @@ async function singleCameraSetup(page: Page): Promise<void> {
       onmessage: ((event: any) => void) | null = null;
       postMessage(request: any) {
         if (request.type === "initialize") {
+          if (request.role === "body") {
+            queueMicrotask(() => this.onmessage?.({data:{id:request.id,type:"ready"}}));
+            return;
+          }
           state.cameraOnlyInitializations.push((error?: string) => this.onmessage?.({ data: error
             ? { id: request.id, type: "error", message: error }
             : { id: request.id, type: "ready" } }));
@@ -61,6 +65,21 @@ async function singleCameraSetup(page: Page): Promise<void> {
     state.cameraOnlyController = new AnalysisApplicationController({ getFps: () => 60 });
     state.cameraOnlyController.initialize(() => { state.cameraOnlyContinued = true; });
   });
+  if (lab) {
+    await page.locator("#cameraLab summary").click();
+    await page.locator("#labToggle").click();
+    await expect.poll(()=>page.evaluate(()=>(window as any).cameraOnlyInitializations.length)).toBe(1);
+    await page.evaluate(()=>(window as any).cameraOnlyInitializations[0]());
+    await expect(page.locator("#labStats")).toContainText("Hombros");
+    await expect(page.locator("#createAnalysisSession")).toBeDisabled();
+    await expect(page.locator("#calibrateAnalysis")).toBeDisabled();
+    await page.locator("#labReset").click();
+    await page.locator("#labToggle").click();
+    await expect(page.locator("#createAnalysisSession")).toBeEnabled();
+    await expect(page.locator("#labStats")).toBeEmpty();
+    await expect(page.locator("#requestCameraPermission")).toBeDisabled();
+    return;
+  }
   await page.locator("#participantCode").fill("SYNTHETIC_CAM1_E2E");
   await page.locator("#createAnalysisSession").click();
   await expect(page.locator("#requestCameraPermission")).toBeEnabled();
@@ -537,6 +556,7 @@ test("CAM1 y CAM2 se analizan solo durante bloques puntuables", async ({page}) =
   expect(transitions).toEqual(["pause","pause","pause","pause","start","pause","start","pause"]);
 });
 test("F8 fotos locales cifradas, máximo y exclusión de práctica y descanso", async ({page})=>{
+  await page.route("**/auth/session",route=>route.fulfill({json:{authorized:true}}));
   const result=await page.evaluate(async ()=>{
     const path="/src/analysis/PhotoEvidence.ts";
     const {PhotoEvidence,storedPhotos,readPhotos}=await import(path);
@@ -555,6 +575,18 @@ test("F8 fotos locales cifradas, máximo y exclusión de práctica y descanso", 
     photos.consider(extra,"motor",4,canvas);
     add(8,"running-block","b");photos.discard("b");photos.save("b");photos.save("a");
     await photos.finish();
+    const panelPath="/src/specialist/PhotoPanel.ts";
+    const {attachPhotos}=await import(panelPath);
+    for (const [value,time,expected] of [[3,300,"Coincide con"],[3,301,"Revisar discrepancia"],[3.00001,300,"Revisar discrepancia"]] as const) {
+      const chart=document.createElement("section");
+      document.body.append(chart);
+      await attachPhotos(chart,id,[{attemptId:"a",scenarioId:"classroom"}],[{attempt:"a",signal:"head",value,times:[time]}]);
+      chart.querySelector("details")!.open=true;
+      chart.querySelector("input")!.value=key;
+      await chart.querySelector("button")!.onclick!.call(chart.querySelector("button")!,new MouseEvent("click"));
+      if (!chart.textContent?.includes(expected)) throw Error("Falló la comparación del pico "+value+" a "+time);
+      chart.remove();
+    }
     const denied=await readPhotos(id,"incorrecta").then(()=>false,()=>true);
     const rows=await readPhotos(id,key);
     const bitmap=await createImageBitmap(rows[0].image);
@@ -641,4 +673,38 @@ test("F8 conserva los tres picos al guardar en otro turno de cámara",async({pag
   });
   expect(values.samples).toEqual([[1210,8,6,4]]);
   expect(values.peaks).toEqual([["head",8,1100,1210,0],["motor",4,1140,1210,1],["trunk",6,1210,1210,2]]);
+});
+
+test("F8.9 nuevas fotos locales requieren acceso activo sin frase adicional",async({page})=>{
+  let authorized=false;
+  await page.route("**/auth/session",route=>route.fulfill({json:{authorized}}));
+  const session=await page.evaluate(async()=>{
+    const path="/src/analysis/PhotoEvidence.ts", panel="/src/specialist/PhotoPanel.ts";
+    const {PhotoEvidence}=await import(path);
+    const {attachPhotos}=await import(panel);
+    const id=crypto.randomUUID(),photos=new PhotoEvidence();
+    await photos.enable(id);
+    photos.consider({sessionId:id,attemptId:"a",scenarioId:"classroom",activityState:"running-block",blockNumber:1,elapsedSessionTimeMs:300},"head",3,document.createElement("canvas"));
+    photos.save("a");await photos.finish();
+    const chart=document.createElement("section");document.body.append(chart);
+    await attachPhotos(chart,id,[{attemptId:"a",scenarioId:"classroom"}],[{attempt:"a",signal:"head",value:3,times:[300]}]);
+    chart.querySelector("details")!.open=true;
+    return id;
+  });
+  const panel=page.locator(".privatePhotos");
+  await expect(panel.locator("input")).toBeHidden();
+  await panel.getByText("Ver durante un minuto").click();
+  await expect(panel).toContainText("iniciar sesión");
+  await expect(panel.locator("img")).toHaveCount(0);
+  authorized=true;
+  await panel.getByText("Ver durante un minuto").click();
+  await expect(panel).toContainText("Coincide con el máximo");
+  await page.evaluate(async id=>{const path="/src/analysis/PhotoEvidence.ts";await (await import(path)).storedPhotos(id,true);},session);
+});
+
+test("F8.8 laboratorio sin sesión ni envío de datos",async({page})=>{
+  const writes:string[]=[];
+  page.on("request",req=>{if(req.method()==="POST" && req.url().includes("/api/")) writes.push(req.url());});
+  await singleCameraSetup(page,true);
+  expect(writes).toEqual([]);
 });
