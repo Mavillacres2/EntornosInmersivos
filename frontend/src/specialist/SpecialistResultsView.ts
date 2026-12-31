@@ -1,12 +1,13 @@
+import { organize } from "./ResultsExplorer";
+import { resultsLibrary } from "./ResultsLibrary";
 import { eventHistory, eventName } from "./EventHistory";
 import { readingGuide } from "./ReadingGuide";
-import { cognitiveIndicators, describeActivity, distractorStarts } from "./ResultIndicators";
+import { compareRounds, trialLinkage, performanceByRound, recordedBlinks, cognitiveIndicators, describeActivity, distractorStarts } from "./ResultIndicators";
 import { SpecialistDataApi } from "./SpecialistDataApi";
-import type { SessionDetail, SessionListItem, TimelineEvent, TimelineResponse } from "./SpecialistDataApi";
+import type { SessionDetail, SessionListItem, TimelineEvent, TimelineSample, TimelineResponse } from "./SpecialistDataApi";
 import { createNoticeCard, specialistIcon } from "./SpecialistComponents";
 
 interface ResultsViewOptions {
-  mode: "evaluations" | "results";
   openSessionId?: string;
 }
 
@@ -83,7 +84,7 @@ export class SpecialistResultsView {
     const body = wrapper.querySelector("tbody")!;
     items.forEach((session) => {
       const row = document.createElement("tr");
-      row.innerHTML = `<td><strong>${escapeHtml(session.participantCode)}</strong></td><td>${formatDate(session.startedAt)}</td><td><span class="statusPill" data-status="${session.status}">${session.status === "finished" ? "Finalizada" : "En curso"}</span></td><td>${session.scenariosCompleted?.length ?? 0} / 3</td><td>${session.status === "active" && session.sampleCount == null ? "Ver parcial" : formatNumber(session.sampleCount)}</td><td><button class="tableAction" type="button">Ver ${this.options.mode === "results" ? "resultados" : "detalle"}</button></td>`;
+      row.innerHTML = `<td><strong>${escapeHtml(session.participantCode)}</strong></td><td>${formatDate(session.startedAt)}</td><td><span class="statusPill" data-status="${session.status}">${session.status === "finished" ? "Finalizada" : "En curso"}</span></td><td>${session.scenariosCompleted?.length ?? 0} / 3</td><td>${session.status === "active" && session.sampleCount == null ? "Ver parcial" : formatNumber(session.sampleCount)}</td><td><button class="tableAction" type="button">Ver resultados</button></td>`;
       row.querySelector("button")?.addEventListener("click", () => void this.loadDetail(wrapper.closest(".sessionBrowser")!, session.sessionId));
       body.appendChild(row);
     });
@@ -129,7 +130,7 @@ export class SpecialistResultsView {
     detail.className = "resultsDashboard";
     detail.innerHTML = `
       <header class="resultsHeader"><div><button class="backToSessions" type="button">${specialistIcon("arrow-left")} Volver al listado</button><p class="specialistEyebrow">Participante ${escapeHtml(session.participantCode)}</p><h2>Resultados de la evaluación</h2><p>${formatDate(session.startedAt)} · ${session.status === "finished" ? "Sesión finalizada" : "Sesión en curso"}</p></div><div class="exportActions"><button type="button" data-print>Imprimir / Guardar PDF</button><button type="button" data-export="csv">${specialistIcon("download")} CSV</button><button type="button" data-export="json">${specialistIcon("download")} JSON</button></div></header>
-      <p class="readingNote">${session.status === "finished" ? "Sesión cerrada." : "Resultados parciales. Se incluyen los registros de evaluación recibidos hasta esta consulta. Vuelve a abrir el informe para actualizarlo."} ${orientationAvailable ? "El desvío de cabeza describe orientación en las muestras medidas. No indica por sí solo falta de atención." : "Sin resumen de orientación disponible."} Un guion indica datos no disponibles. Lectura descriptiva sin diagnóstico.</p>
+      <p class="readingNote">${session.status === "finished" ? "Lectura descriptiva sin diagnóstico." : "Resultados parciales. Se incluyen los registros de evaluación recibidos hasta esta consulta. Vuelve a abrir el informe para actualizarlo."} ${orientationAvailable ? "El desvío de cabeza por sí solo no indica falta de atención." : "Sin resumen de orientación disponible."} Un guion indica datos no disponibles.</p>
       <section class="metricGrid" aria-label="Resumen general">
         ${metric("Muestras", summary.sampleCount, "registros")}
         ${metric("Registros con desvío de cabeza", summary.offTaskOrientationPercentage, "% de registros medidos")}
@@ -150,17 +151,36 @@ export class SpecialistResultsView {
       <section class="resultsBand"><div class="sectionHeader"><div><p class="specialistEyebrow">Comportamiento</p><h3>Línea temporal</h3></div><div class="chartLegend"><span data-series="head">Cabeza</span><span data-series="trunk">Tronco</span><span data-series="motor">Actividad motora</span><span data-series="event">Distractor</span></div></div><div class="timelineChart"></div></section>
       <section class="resultsBand"><div class="sectionHeader"><div><p class="specialistEyebrow">Comparación</p><h3>Comparación por ronda</h3></div></div><p class="indicatorScope">Si se preveían distractores y hay cero inicios, no se puede confirmar la exposición. Un giro posterior al estímulo no demuestra que este lo provocara.</p><div class="blockTable"></div></section>`;
     detail.querySelector(".backToSessions")?.addEventListener("click", () => void this.loadList(root));
+    const library = resultsLibrary(detail);
+    library(detail.querySelector(".exportActions")!);
+    library(detail.querySelector(".resultsBand:has(.activityResults) .sectionHeader")!, "Rendimiento");
+    library(detail.querySelector(".resultsBand:has(.timelineChart) .sectionHeader")!, "Cronología");
+    library(detail.querySelector(".resultsBand:has(.blockTable) .sectionHeader")!, "Distractores");
     const guide = readingGuide(summary, this.api);
     this.renderActivityResults(detail.querySelector(".activityResults")!, session.activityResults ?? [], guide.activity);
     guide.attach(guide.section);
     const grid = detail.querySelector(".metricGrid")!;
     const performance = detail.querySelector(".activityResults")!.closest(".resultsBand")!;
     grid.before(performance);
-    if (guide.section.childElementCount) grid.before(guide.section);
+    if (guide.section.childElementCount) {
+      const header = document.createElement("div");
+      header.className = "sectionHeader";
+      const label = document.createElement("div");
+      label.append(...guide.section.querySelectorAll(":scope > .specialistEyebrow, :scope > h3"));
+      if (!label.childElementCount) label.textContent = "Lectura de la sesión";
+      header.append(label);
+      library(header, "Cobertura");
+      guide.section.prepend(header);
+      grid.before(guide.section);
+    }
     const scope=document.createElement('p');scope.className='indicatorScope';scope.textContent='Indicadores derivados de las muestras medidas durante evaluación. Se excluyen menú, bienvenida, práctica e intentos interrumpidos cuando existen sus marcas. El desvío compara la orientación de la cabeza con la calibración: no mide la mirada ni demuestra falta de atención. Su porcentaje se calcula sobre registros disponibles, no sobre el tiempo total. «—» significa no disponible; no es un cero. Estos registros no constituyen un diagnóstico de TDAH.';detail.querySelector('.metricGrid')!.before(scope);
     const heading = document.createElement("h3");
     heading.textContent = "Movimiento y orientación";
-    scope.before(heading);
+    const movement = document.createElement("div");
+    movement.className = "sectionHeader movementTitle";
+    movement.append(heading);
+    library(movement, "Movimiento");
+    scope.before(movement);
     const help = document.createElement("p");
     help.className = "indicatorScope";
     help.textContent = "El movimiento resume los cambios entre detecciones. La variabilidad indica cuánto difieren entre sí. Un episodio agrupa un intervalo de desvío. El retorno mide cuánto tarda en recuperarse la orientación inicial. Los tiempos de episodios incompletos se excluyen cuando hay marcas de fase.";
@@ -175,14 +195,165 @@ export class SpecialistResultsView {
     if(integrity&&Number(integrity.excludedBoundaryEvents)>0){const excluded=document.createElement('p');excluded.className='integrityNotice';excluded.textContent=`${formatNumber(integrity.excludedBoundaryEvents)} eventos de episodios incompletos fueron excluidos del resumen de evaluación. Revise la línea temporal y el JSON completo.`;detail.append(excluded);}
     const interruptions=Array.isArray(storedSummary.interruptions)?storedSummary.interruptions as Array<Record<string,unknown>>:[];
     if(interruptions.length){const list=document.createElement('section');list.className='interruptionList';const title=document.createElement('h3');title.textContent='Intentos interrumpidos';list.append(title);for(const item of interruptions){const row=document.createElement('p');const phase=String(item.activityState??'');row.textContent=`${scenarioLabel(String(item.scenarioId))} · ${formatDuration(Number(item.elapsedMs))} desde el inicio de la sesión · ${phase==='running-block'?'Evaluación':phase.startsWith('practice')?'Práctica':phase==='resting'?'Descanso':phase==='exploring'?'Exploración':'Fuera de ronda o fase desconocida'}`;list.append(row);}detail.append(list);}
-    detail.querySelector(".timelineChart")?.appendChild(renderTimeline(timeline, interruptions));
+    const chart = detail.querySelector<HTMLElement>(".timelineChart")!;
+    chart.appendChild(renderTimeline(timeline, interruptions));
+    void attachPhotos(chart,session.sessionId,session.activityResults ?? [], timeline.peaks).catch(()=>{});
     const timelineScope=document.createElement('p');timelineScope.className='indicatorScope';timelineScope.textContent='La gráfica y el CSV usan una selección de muestras de todas las fases, incluidas práctica e interrupciones. El resumen usa los registros completos de evaluación cuando están disponibles.';detail.querySelector('.timelineChart')!.before(timelineScope);
     detail.append(eventHistory(timeline.events, interruptions, scenarioLabel, formatDuration));
+    const blinks = recordedBlinks(timeline.events, interruptions);
+    const eyes = document.createElement("p");
+    eyes.className = "eyeSummary";
+    eyes.textContent = blinks.total
+      ? "Cierres oculares en evaluación · " + blinks.total + " eventos registrados. Bilaterales · " + blinks.bilateral + ". " + (blinks.timed ? "Duración media de " + blinks.timed + " eventos con tiempo válido · " + formatNumber(blinks.mean) + " ms. " : "") +
+        "Los cierres de un solo ojo requieren revisión."
+      : "Medición insuficiente para confirmar parpadeos. No se registraron cierres válidos. Esto no implica que el participante no haya parpadeado.";
+    const rates = timeline.samples.filter(row=>row.activityState==="running-block").map(row=>row.analysisPerformance);
+    const medianRate = (key:"faceFps"|"shoulderFps"|"handFps") => {
+      const values = rates.flatMap(rate=>typeof rate?.[key]==="number" ? [rate[key]] : []).sort((a,b)=>a-b);
+      if (!values.length) return "sin datos";
+      const mid = Math.floor(values.length/2);
+      return formatNumber((values[mid]! + values[Math.floor((values.length-1)/2)]!)/2);
+    };
+    if (rates.some(rate=>rate?.faceFps!=null)) {
+      eyes.textContent += " Lecturas por segundo (mediana de la serie visible) · ojos válidos " + medianRate("faceFps") +
+        " · pose superior " + medianRate("shoulderFps") + " · análisis de manos " +
+        (session.cameraConfiguration?.fullBodyCameraConfigured ? medianRate("handFps") : "CAM2 inactiva") + ".";
+    }
+    guide.section.querySelector(".sectionHeader")!.after(eyes);
+    if (session.cameraConfiguration?.fullBodyCameraConfigured && !Number(quality?.bodyMeasuredSamples)) {
+      const warning = document.createElement("p");
+      warning.className = "integrityNotice";
+      warning.setAttribute("role","status");
+      warning.textContent = "CAM2 sin mediciones corporales válidas. No interprete los valores ausentes como inmovilidad. Revise la cámara antes de repetir la captura.";
+      detail.querySelector(".resultsHeader")!.after(warning);
+    }
+    if (Number(quality?.bodyMeasuredSamples) > 0) {
+      const body = document.createElement("p");
+      body.className = "eyeSummary";
+      body.textContent = "CAM2 · Actividad motora en " + formatNumber(quality?.bodyMeasuredSamples) +
+        " de " + formatNumber(summary.sampleCount) + " muestras. Movimiento medio normalizado por pierna · izquierda " +
+        formatNumber(summary.leftLegMovementMean) + " · derecha " + formatNumber(summary.rightLegMovementMean) + ".";
+      const hands = summary.handCoverage as Record<string, number> | undefined;
+      if (hands) body.textContent += " Manos visibles por muestra · izquierda " + hands.left +
+        ", derecha " + hands.right + ". Una sola mano en " + hands.single + " y ambas en " + hands.both +
+        ". Cada lado se sigue por separado. El uso del teclado o el ratón puede ocultar una mano o generar movimiento propio de la tarea.";
+      eyes.after(body);
+    }
+    const dimensions = document.createElement("section");
+    dimensions.className = "studyDimensions";
+    dimensions.innerHTML = `<h3>¿Qué indicadores puedo revisar?</h3>
+      <article><strong>Atención sostenida</strong><p>En la estación, revise las omisiones ante objetivos y la variación del tiempo de respuesta. En el museo, contraste los aciertos entre condiciones.</p></article>
+      <article><strong>Control inhibitorio</strong><p>En el aula, revise las respuestas cuando tocaba esperar. Estas comisiones son un indicador de inhibición, no una medida directa de impulsividad.</p></article>
+      <article><strong>Actividad motora</strong><p>Revise cabeza y hombros en CAM1 y movimientos de brazos, piernas y pelvis en CAM2. Distinga el uso de controles del movimiento espontáneo. El movimiento por sí solo no demuestra hiperactividad.</p></article>`;
+    detail.querySelector(".resultsHeader")!.after(dimensions);
+    if (timeline.handsByAttempt?.length && session.cameraConfiguration?.fullBodyCameraConfigured) {
+      const coverage = document.createElement("section");
+      coverage.className = "studyDimensions handReadings";
+      coverage.innerHTML = "<h3>CAM2 · Visibilidad de manos por actividad</h3>";
+      for (const row of timeline.handsByAttempt) {
+        if (!session.activityResults.some(item => item.scenarioId === row.scenarioId && item.attemptId === row.attemptId)) continue;
+        const card = document.createElement("article");
+        const visible = row.left + row.right - row.both;
+        const line = (side:string, count:number, speed:number) =>
+          count === 0 ? side + " · Medición insuficiente (sin detecciones)" : side + " · " + count + " visibles · " + (speed ? speed + " con velocidad" : "sin velocidad medible");
+        card.innerHTML = `<strong>${escapeHtml(scenarioLabel(row.scenarioId))}</strong>
+          <p>Al menos una mano en <b>${visible} de ${row.total}</b> muestras (${Math.round(100 * visible / row.total)} %).</p>
+          <p>${line("Izquierda",row.left,row.leftSpeed)}<br>${line("Derecha",row.right,row.rightSpeed)}</p>
+          <p>Ambas · ${row.both} · Sin detección · ${row.checked-visible} · Sin lectura · ${row.total-row.checked}</p>`;
+        coverage.append(card);
+      }
+      if (coverage.children.length > 1) {
+        const note = document.createElement("small");
+        note.style.gridColumn = "1 / -1";
+        note.textContent = "Una mano oculta no equivale a una mano inmóvil. Para medir velocidad se necesitan posiciones consecutivas del mismo lado. Los recuentos corresponden a muestras, no a imágenes independientes.";
+        coverage.append(note);
+        guide.section.append(coverage);
+      }
+    }
+    if (timeline.trialCoverage) {
+      const audit = document.createElement("details");
+      audit.className = "linkAudit";
+      audit.innerHTML = "<summary>Vinculación de ensayos con CAM1</summary><p>Se revisan todas las muestras de evaluación del mismo intento. Una coincidencia de identificadores no garantiza que la medición coincida con el instante de respuesta.</p>";
+      for (const item of session.activityResults ?? []) {
+        const info = trialLinkage(item,timeline.trialCoverage,interruptions);
+        const row = document.createElement("p");
+        row.textContent = scenarioLabel(item.scenarioId) + " · " + (info
+          ? info.linked + " de " + info.total + " ensayos con registro y " + info.withHead + " con orientación válida." +
+            (info.missing.length ? " Sin registro vinculado en los ensayos " + info.missing.join(", ") + "." : "")
+          : "Sin información suficiente para verificar la vinculación.");
+        audit.append(row);
+        if (info && item.attemptId) {
+          const windows = new Map<number,number>();
+          const durations = new Map<number,number>();
+          for (const event of timeline.events) {
+            if (event.attemptId !== item.attemptId || event.scenarioId !== item.scenarioId) continue;
+            const id = event.details?.globalTrialNumber;
+            if (typeof id !== "number") continue;
+            if (event.type === "TRIAL_STARTED") windows.set(id,event.elapsedMs);
+            const start = windows.get(id);
+            if (event.type === "TRIAL_ENDED" && start != null && event.elapsedMs >= start) durations.set(id,event.elapsedMs-start);
+          }
+          if (durations.size) row.textContent += " Inicio y final registrados en " + durations.size + " de " + info.total + ".";
+          for (const id of info.missing) {
+            if (id == null) continue;
+            const duration = durations.get(id);
+            if (duration != null) row.textContent += " Ensayo " + id + " · " + duration.toLocaleString("es-EC",{maximumFractionDigits:1}) + " ms. Se conserva el resultado sin asignar una medición vecina.";
+          }
+        }
+      }
+      if (audit.childElementCount > 2) eyes.after(audit);
+    }
+    const comparison = detail.querySelector(".blockTable")!;
+    const byTask = document.createElement("section");
+    byTask.className = "taskComparison";
+    byTask.innerHTML = "<h4>Desempeño por condición prevista</h4><p>Compare dentro de una misma tarea. El orden y el cansancio pueden influir. CV expresa variación relativa de tiempos de acierto.</p>";
+    for (const item of session.activityResults ?? []) {
+      const trials = item.result.trials;
+      if (!Array.isArray(trials)) continue;
+      const museum = item.activityId === "visual-discrimination";
+      const rounds = new Map<number,string>();
+      for (const trial of trials) {
+        if (!trial) continue;
+        const block = museum ? trial.blockIndex + 1 : trial.blockNumber;
+        const condition = museum ? trial.blockType : trial.condition;
+        if (Number.isInteger(block) && block > 0 && typeof condition === "string") rounds.set(block,condition);
+      }
+      const lines: string[] = [];
+      for (const [block, condition] of [...rounds].sort(([a],[b]) => a-b)) {
+        const row = performanceByRound(item.activityId,item.result,block,condition);
+        if (!row) continue;
+        lines.push(`<tr><th scope="row">${block} · ${escapeHtml(conditionLabel(condition))}</th>
+          <td>${row.hits} / ${row.total}</td><td><meter min="0" max="100" value="${row.precision}" aria-label="Precisión"></meter> ${formatNumber(row.precision)} %</td>
+          <td>${formatNumber(row.omissions)}</td><td>${formatNumber(row.errors)}</td><td>${formatNumber(row.median)}</td><td>${formatNumber(row.cv)}</td></tr>`);
+      }
+      if (!lines.length) continue;
+      const panel = document.createElement("details");
+      panel.innerHTML = `<summary>${escapeHtml(scenarioLabel(item.scenarioId))} · ${escapeHtml(activityLabel(item.activityId))}</summary>
+        <div class="sessionTableWrap"><table class="sessionTable"><thead><tr><th>Ronda</th><th>Aciertos</th><th>Precisión</th><th>Omisiones</th><th>${museum ? "Selecciones erróneas" : "Comisiones"}</th><th>Mediana (ms)</th><th>CV (%)</th></tr></thead><tbody>${lines.join("")}</tbody></table></div>`;
+      byTask.append(panel);
+    }
+    if (byTask.querySelector("details")) comparison.before(byTask);
     this.renderBlocks(detail.querySelector(".blockTable")!, summary.byBlock,
       distractorStarts(timeline.events, interruptions, !!storedSummary.evaluationOnly));
     detail.querySelector('[data-export="json"]')?.addEventListener("click", () => downloadJson(session, timeline));
     detail.querySelector('[data-export="csv"]')?.addEventListener("click", () => downloadCsv(session, timeline));
     detail.querySelector("[data-print]")?.addEventListener("click", () => window.print());
+    for (const [selector, label] of [
+      [".reviewChecklist", "Prioridades de revisión"],
+      [".sessionReading", "Recuentos por actividad"],
+      [".metricGrid", "Todos los indicadores de movimiento"]
+    ] as const) {
+      const content = detail.querySelector<HTMLElement>(selector);
+      if (!content) continue;
+      const toggle = document.createElement("button");
+      toggle.type = "button";
+      toggle.className = "resultToggle";
+      toggle.textContent = label;
+      toggle.setAttribute("aria-expanded","false");
+      toggle.onclick = () => toggle.setAttribute("aria-expanded",String(toggle.getAttribute("aria-expanded") !== "true"));
+      content.before(toggle);
+    }
+    organize(detail,session,timeline,summary,interruptions);
     return detail;
   }
 
@@ -191,6 +362,7 @@ export class SpecialistResultsView {
     results.forEach((item) => {
       const card = document.createElement("article");
       card.className = "activityResultCard";
+      card.dataset.scenario = item.scenarioId;
       const entries = cognitiveIndicators(item.activityId, item.result);
       report(activityLabel(item.activityId), entries);
       const values = Object.fromEntries(entries);
@@ -209,11 +381,15 @@ export class SpecialistResultsView {
         <h4>${escapeHtml(activityLabel(item.activityId))}</h4></div>
         <section class="readingHighlights">${overview.map(([name, value, unit]) =>
           `<section><small>${name}</small><strong>${formatNumber(value)}${value == null ? "" : unit}</strong></section>`).join("")}</section>
-        <p class="readingNote">${escapeHtml(describeActivity(entries))}</p>
+        <button type="button" class="resultToggle" aria-expanded="false">Interpretación y desglose</button>
+        <p class="readingNote">${escapeHtml(describeActivity(entries))} ${escapeHtml(compareRounds(item.activityId, item.result))}</p>
         ${comparison}
         <dl>${entries.filter(([label]) => !/^(Combinada ·|(Con|Sin) inicio ·)/.test(label) && !overview.some(([name]) => name === label) && !["Respuestas correctas","Mediana de aciertos (ms)"].includes(label)).map(([label, value, unit]) =>
           `<div><dt>${escapeHtml(label)}</dt><dd>${formatNumber(value)}${value === null ? "" : unit ?? ""}</dd></div>`
         ).join("")}</dl>${timing}`;
+      const toggle = card.querySelector("button")!;
+      toggle.setAttribute("aria-label", "Interpretación y desglose de " + activityLabel(item.activityId));
+      toggle.onclick = () => toggle.setAttribute("aria-expanded",String(toggle.getAttribute("aria-expanded") !== "true"));
       container.appendChild(card);
     });
   }
@@ -234,7 +410,7 @@ function renderTimeline(data: TimelineResponse, interruptions: Record<string, un
     <label>Escenario<select><option value="">Todos</option>${worlds.map(id=>`<option value="${escapeHtml(id)}">${escapeHtml(scenarioLabel(id))}</option>`).join("")}</select></label>
     <label>Fase<select><option value="">Todas las fases</option><option value="valid">Evaluación sin interrupción</option><option value="excluded">Intentos interrumpidos</option><option value="practice">Práctica</option></select></label>
     <label>Ronda<select><option value="">Todas</option>${[1,2,3,4].map(n=>`<option>${n}</option>`).join("")}</select></label>
-    <label>Señal<select><option value="">Todas</option><option value="head">Cabeza</option><option value="trunk">Tronco</option></select></label>
+    <label>Señal<select><option value="">Todas</option><option value="head">Cabeza</option><option value="trunk">Tronco</option><option value="motor">Actividad motora CAM2</option></select></label>
     <label><input type="checkbox" checked> Distractores</label>
     <button type="button">Restablecer</button></div>
     <p class="traceSummary"></p><div class="tracePlot"></div>
@@ -245,7 +421,15 @@ function renderTimeline(data: TimelineResponse, interruptions: Record<string, un
   const slider = panel.querySelector<HTMLInputElement>(".traceSeek")!;
   const plot = panel.querySelector<HTMLElement>(".tracePlot")!;
   const reading = panel.querySelector("output")!;
-  function refresh() {
+  panel.querySelector(".traceFilters")!.addEventListener("photo-time",event=>{
+    const target = (event as CustomEvent).detail;
+    filters[0]!.value = target.scenario;
+    filters[1]!.value = "valid";
+    filters[2]!.value = String(target.block ?? "");
+    filters[3]!.value = target.signal;
+    refresh(target);
+  });
+  function refresh(target?:{attempt:string;time:number;block:number|null}) {
     const [world, phase, round, signal] = Array.from(filters, f => f.value);
     const include = (s: TimelineResponse["samples"][number] | TimelineEvent) =>
       (!world || s.scenarioId === world) && (!round || String(s.blockNumber) === round) &&
@@ -254,13 +438,13 @@ function renderTimeline(data: TimelineResponse, interruptions: Record<string, un
     const samples = data.samples.filter(include);
     const events = data.events.filter(e => include(e) && e.type === "DISTRACTOR_STARTED");
     panel.querySelector(".traceSummary")!.textContent = samples.length ?
-      samples.length + " muestras en la gráfica · " + events.length + " inicios de distractor · Tiempo desde el inicio de sesión" :
+      samples.length + " muestras en la gráfica · " + events.length + " inicios de distractor · Tiempo desde el inicio de sesión" + ((data.originalCount ?? 0) > data.samples.length ? " · Serie reducida de " + data.originalCount + " muestras originales" : "") :
       "Sin muestras para esta selección. Prueba otra fase o ronda.";
     slider.hidden = !samples.length;
     plot.replaceChildren();
     reading.textContent = "";
     if (!samples.length) return;
-    const rows = samples.map(s => !signal ? s : {...s, fullBodyCamera:undefined,upperCamera:{
+    const rows = samples.map(s => !signal ? s : {...s, fullBodyCamera:signal === "motor" ? s.fullBodyCamera : undefined,upperCamera:{
       head:signal === "head" ? s.upperCamera?.head : undefined,
       trunk:signal === "trunk" ? s.upperCamera?.trunk : undefined
     }});
@@ -272,6 +456,8 @@ function renderTimeline(data: TimelineResponse, interruptions: Record<string, un
     const [start,end] = bounds(rows,toggle.checked ? events : []);
     slider.max = String(rows.length - 1);
     function show(index: number) {
+      if (!line.parentNode) svg.append(line);
+      slider.hidden = false;
       const s = rows[index]!;
       const x = String(54 + 928 * (s.elapsedMs-start)/(end-start));
       line.setAttribute("x1",x);line.setAttribute("x2",x);
@@ -280,8 +466,9 @@ function renderTimeline(data: TimelineResponse, interruptions: Record<string, un
         s.activityState === "resting" ? "Descanso" : s.activityState === "exploring" ? "Exploración" : s.activityState === "countdown" ? "Cuenta regresiva" : "Fuera de tarea";
       reading.textContent = [formatDuration(s.elapsedMs),s.scenarioId ? scenarioLabel(s.scenarioId) : "Entre actividades",
         phaseName, s.blockNumber && "Ronda " + s.blockNumber,excluded.has(s.attemptId) && "Intento interrumpido",
-        signal !== "trunk" && "Cabeza " + formatNumber(s.upperCamera?.head?.movementMagnitude),
-        signal !== "head" && "Tronco " + formatNumber(s.upperCamera?.trunk?.movementMagnitude)].filter(Boolean).join(" · ");
+        (!signal || signal === "head") && "Cabeza " + formatNumber(s.upperCamera?.head?.movementMagnitude),
+        (!signal || signal === "trunk") && "Tronco " + formatNumber(s.upperCamera?.trunk?.movementMagnitude),
+        (!signal || signal === "motor") && "Actividad motora " + formatNumber(s.fullBodyCamera?.globalMotorActivity)].filter(Boolean).join(" · ");
     }
     slider.oninput = () => show(Number(slider.value));
     svg.onpointermove = e => {
@@ -291,10 +478,38 @@ function renderTimeline(data: TimelineResponse, interruptions: Record<string, un
       const time = start + (x-54)/928*(end-start);
       show(rows.reduce((best,s,i)=>Math.abs(s.elapsedMs-time)<Math.abs(rows[best]!.elapsedMs-time)?i:best,0));
     };
-    show(0);
+    if (signal) {
+      const read = (s: TimelineSample) => signal === "motor" ? s.fullBodyCamera?.globalMotorActivity :
+        signal === "head" ? s.upperCamera?.head?.movementMagnitude : s.upperCamera?.trunk?.movementMagnitude;
+      const peak = rows.reduce((best,s,i) => (read(s) ?? -Infinity) > (best < 0 ? -Infinity : read(rows[best]!) ?? -Infinity) ? i : best,-1);
+      if (peak >= 0) {
+        const jump = document.createElement("button");
+        jump.type = "button";
+        jump.className = "secondaryAction";
+        jump.textContent = "Ir al máximo visible · " + formatDuration(rows[peak]!.elapsedMs);
+        jump.onclick = () => { show(peak); slider.focus(); };
+        plot.append(jump);
+      }
+    }
+    if (!target) show(0);
+    else {
+      const exact = rows.findIndex(s=>s.attemptId===target.attempt && s.blockNumber===target.block &&
+        Math.abs(s.elapsedMs-target.time)<0.001);
+      if (exact>=0) show(exact);
+      else if (target.time >= start && target.time <= end && rows.some(s=>s.attemptId===target.attempt && s.blockNumber===target.block)) {
+        const x = String(54 + 928 * (target.time-start)/(end-start));
+        line.setAttribute("x1",x);
+        line.setAttribute("x2",x);
+        reading.textContent = "Foto a los " + (target.time/1000).toFixed(2) + " s · Instante ausente de la serie reducida.";
+      } else {
+        line.remove();
+        slider.hidden = true;
+        reading.textContent = "Foto fuera del intervalo visible de este intento. No se asignó otra muestra.";
+      }
+    }
   }
-  filters.forEach(f => f.onchange = refresh);
-  toggle.onchange = refresh;
+  filters.forEach(f => f.onchange = () => refresh());
+  toggle.onchange = () => refresh();
   panel.querySelector("button")!.onclick = () => {filters.forEach(f=>f.selectedIndex=0);toggle.checked=true;refresh();};
   refresh();
   return panel;
@@ -319,7 +534,7 @@ function drawTimeline(timeline: TimelineResponse): HTMLElement {
   const path = (getter: (sample: TimelineResponse["samples"][number]) => number | null | undefined) => {
     let connected=false;
     return timeline.samples.map((sample,i)=>{const previous=timeline.samples[i-1];
-      if(previous && (previous.scenarioId!==sample.scenarioId || previous.attemptId!==sample.attemptId || previous.blockNumber!==sample.blockNumber || previous.activityState!==sample.activityState)) connected=false;
+      if(previous && (sample.elapsedMs - previous.elapsedMs > 5000 || previous.scenarioId!==sample.scenarioId || previous.attemptId!==sample.attemptId || previous.blockNumber!==sample.blockNumber || previous.activityState!==sample.activityState)) connected=false;
       const value=getter(sample);if(!isNumber(value)){connected=false;return '';}const command=connected?'L':'M';connected=true;return `${command}${x(sample.elapsedMs).toFixed(1)},${y(value).toFixed(1)}`;}).join(' ');
   };
   const distractors = timeline.events.filter((event) => event.type === "DISTRACTOR_STARTED");
@@ -346,3 +561,5 @@ function downloadJson(session: SessionDetail, timeline: TimelineResponse): void 
 function downloadCsv(session: SessionDetail, timeline: TimelineResponse): void { const rows = [["participantCode","sessionId","elapsedMs","scenarioId","attemptId","activityState","blockNumber","headMovement","orientationDeviation","trunkMovement","globalMotorActivity"], ...timeline.samples.map((sample) => [session.participantCode, session.sessionId, sample.elapsedMs, sample.scenarioId ?? "", sample.attemptId??"",sample.activityState??"",sample.blockNumber ?? "", sample.upperCamera?.head?.movementMagnitude ?? "", sample.upperCamera?.head?.orientationDeviation ?? "", sample.upperCamera?.trunk?.movementMagnitude ?? "", sample.fullBodyCamera?.globalMotorActivity ?? ""])]; download(`evaluacion-${session.participantCode}-${session.sessionId}.csv`, rows.map((row) => row.map(csvCell).join(",")).join("\n"), "text/csv;charset=utf-8"); }
 function csvCell(value: unknown): string { return `"${String(value).replace(/"/g, '""')}"`; }
 function download(filename: string, content: string, type: string): void { const url = URL.createObjectURL(new Blob([content], { type })); const anchor = document.createElement("a"); anchor.href = url; anchor.download = filename; anchor.click(); URL.revokeObjectURL(url); }
+
+import { attachPhotos } from "./PhotoPanel";

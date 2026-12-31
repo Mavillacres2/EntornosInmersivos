@@ -74,7 +74,7 @@ export class MediaPipeRuntime {
     );
   }
 
-  async initialize(): Promise<void> {
+  async initialize(role?: "upper" | "body"): Promise<void> {
     if (this.initialized) {
       return;
     }
@@ -84,7 +84,7 @@ export class MediaPipeRuntime {
     }
 
     const generation = this.generation;
-    this.initializationPromise = this.initializeModels(generation);
+    this.initializationPromise = this.initializeModels(generation, role);
 
     try {
       await this.initializationPromise;
@@ -113,7 +113,6 @@ export class MediaPipeRuntime {
     return this.buildUpperBodyFrame(timestampMs, true, true);
   }
 
-  // One model per scheduler turn; CAM2 retains its own independent schedule.
   analyzeUpperBodyStaggered(video: VisionVideo, timestampMs: number,
     includeFaceLandmarks = this.config.debug): UpperBodyAnalysisFrame {
     this.ensureUpperVideoSource(video);
@@ -130,6 +129,11 @@ export class MediaPipeRuntime {
         this.nextUpperAnalysis = "pose";
         faceUpdated = true;
       } else {
+        if (this.faceTimestamp === null || timestampMs - this.faceTimestamp >= VISION_CONFIG.faceRefreshMs) {
+          this.cachedUpperFace = this.measure("face", () => this.faceService.analyze(video, timestampMs, includeFaceLandmarks));
+          this.faceTimestamp = timestampMs;
+          faceUpdated = true;
+        }
         this.cachedUpperPose = this.measure("upperPose", () => this.upperPoseService.analyze(video, timestampMs));
         this.nextUpperAnalysis = "face";
         poseUpdated = true;
@@ -162,7 +166,7 @@ export class MediaPipeRuntime {
   private buildUpperBodyFrame(timestampMs: number, faceUpdated: boolean, poseUpdated: boolean): UpperBodyAnalysisFrame {
     const face = this.cachedUpperFace;
     return { timestampMs, headOrientation: face.orientation, faceLandmarks: face.landmarks,
-      faceDetected: face.landmarks !== null, faceUpdated, poseLandmarks: this.cachedUpperPose.landmarks,
+      faceDetected: face.landmarks !== null, faceUpdated, poseLandmarks: this.cachedUpperPose.landmarks?.slice(0, 17) ?? null,
       poseUpdated, quality: face.landmarks ? "good" : this.cachedUpperPose.quality,
       poseQuality: this.cachedUpperPose.quality,
       eyes: face.eyes ?? null, blinkEvents: faceUpdated ? face.blinkEvents ?? [] : [] };
@@ -193,7 +197,10 @@ export class MediaPipeRuntime {
         this.nextBodyAnalysis = "hands";
         poseUpdated = true;
       } else {
-        this.cachedHands = this.measure("hands", () => this.handService.analyze(video, timestampMs));
+        const detectedAt = this.cachedBodyPose.diagnostics.detectionTimestampMs;
+        const pose = detectedAt !== null && timestampMs >= detectedAt && timestampMs - detectedAt <= 250
+          ? this.cachedBodyPose.landmarks : null;
+        this.cachedHands = this.measure("hands", () => this.handService.analyze(video, timestampMs, pose));
         this.handsTimestamp = timestampMs;
         this.nextBodyAnalysis = "pose";
         handsUpdated = true;
@@ -259,7 +266,7 @@ export class MediaPipeRuntime {
     this.upperVideoSource = video.srcObject;
   }
 
-  private async initializeModels(generation: number): Promise<void> {
+  private async initializeModels(generation: number, role?: "upper" | "body"): Promise<void> {
     const fileset = await FilesetResolver.forVisionTasks(
       this.config.mediaPipe.wasmBaseUrl
     );
@@ -271,7 +278,8 @@ export class MediaPipeRuntime {
       [this.handService, this.config.mediaPipe.handModelUrl ?? ANALYSIS_CONFIG.mediaPipe.handModelUrl!],
       [this.fullBodyPoseService, this.config.mediaPipe.fullBodyPoseModelUrl]
     ] as const;
-    for (const [detector, modelUrl] of detectors) {
+    const selected = role === "upper" ? detectors.slice(0,2) : role === "body" ? detectors.slice(2) : detectors;
+    for (const [detector, modelUrl] of selected) {
       if (generation !== this.generation) throw new Error("Inicialización de visión cancelada.");
       await detector.initialize(fileset, modelUrl);
     }

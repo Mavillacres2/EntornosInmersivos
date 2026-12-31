@@ -28,7 +28,7 @@ afterEach(()=>{vi.useRealTimers();vi.unstubAllGlobals();});
 describe("worker transport and frame ownership",()=>{
   it("transfiere el fotograma sin reducir resolución y conserva configuración, resultado y tiempo",async()=>{
     const worker=new FakeWorker(), image=bitmap(), captureFrame=vi.fn(async()=>image);
-    const manager=new MediaPipeManager(ANALYSIS_CONFIG,{workerFactory:()=>worker as unknown as Worker,captureFrame});
+    const manager=new MediaPipeManager(ANALYSIS_CONFIG,{workerFactory:()=> (worker.onmessage ? new FakeWorker() : worker) as unknown as Worker,captureFrame});
     await manager.initialize();
     expect(worker.postMessage.mock.calls[0]?.[0]).toMatchObject({type:"initialize",config:ANALYSIS_CONFIG});
     const source=video(), operation=manager.analyzeUpperBodyStaggered(source,123);
@@ -46,7 +46,7 @@ describe("worker transport and frame ownership",()=>{
   it("cierra y descarta una captura si cambia la cámara mientras se obtiene el bitmap",async()=>{
     const worker=new FakeWorker(), image=bitmap();let resolve!:(image:ImageBitmap)=>void;
     const captureFrame=vi.fn(()=>new Promise<ImageBitmap>(done=>{resolve=done;}));
-    const manager=new MediaPipeManager(ANALYSIS_CONFIG,{workerFactory:()=>worker as unknown as Worker,captureFrame});
+    const manager=new MediaPipeManager(ANALYSIS_CONFIG,{workerFactory:()=> (worker.onmessage ? new FakeWorker() : worker) as unknown as Worker,captureFrame});
     await manager.initialize();const source=video();const operation=manager.analyzeUpperBody(source,123);
     const rejected=expect(operation).rejects.toMatchObject({name:"AbortError"});
     await vi.waitFor(()=>expect(captureFrame).toHaveBeenCalledOnce());
@@ -55,7 +55,7 @@ describe("worker transport and frame ownership",()=>{
   });
 
   it("un reset no acepta la respuesta de un intento anterior ni reinicia contadores al pausar",async()=>{
-    const worker=new FakeWorker(), manager=new MediaPipeManager(ANALYSIS_CONFIG,{workerFactory:()=>worker as unknown as Worker,captureFrame:async()=>bitmap()});
+    const worker=new FakeWorker(), manager=new MediaPipeManager(ANALYSIS_CONFIG,{workerFactory:()=> (worker.onmessage ? new FakeWorker() : worker) as unknown as Worker,captureFrame:async()=>bitmap()});
     await manager.initialize();const operation=manager.analyzeUpperBodyStaggered(video(),123);
     const rejected=expect(operation).rejects.toMatchObject({name:"AbortError"});
     await vi.waitFor(()=>expect(worker.frames()).toHaveLength(1));
@@ -67,7 +67,7 @@ describe("worker transport and frame ownership",()=>{
 
   it("libera solicitudes pendientes al cerrar y permite inicializar un Worker nuevo",async()=>{
     const first=new FakeWorker(), second=new FakeWorker();let calls=0;
-    const manager=new MediaPipeManager(ANALYSIS_CONFIG,{workerFactory:()=> (++calls===1?first:second) as unknown as Worker,captureFrame:async()=>bitmap()});
+    const manager=new MediaPipeManager(ANALYSIS_CONFIG,{workerFactory:()=> (++calls===2?first:calls===3?second:new FakeWorker()) as unknown as Worker,captureFrame:async()=>bitmap()});
     await manager.initialize();const operation=manager.analyzeFullBody(video(),123);
     const rejected=expect(operation).rejects.toMatchObject({name:"AbortError"});
     await vi.waitFor(()=>expect(first.frames()).toHaveLength(1));manager.dispose();await rejected;

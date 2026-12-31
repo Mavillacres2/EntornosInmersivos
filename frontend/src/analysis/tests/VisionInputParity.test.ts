@@ -1,3 +1,4 @@
+import { HandFeatureExtractor } from "../features/HandFeatureExtractor";
 import { describe, expect, it } from "vitest";
 import { FaceAnalysisService } from "../mediapipe/FaceAnalysisService";
 import { PoseAnalysisService } from "../mediapipe/PoseAnalysisService";
@@ -11,6 +12,21 @@ const inputs=()=>({
 });
 
 describe("metric parity between video and worker frame inputs",()=>{
+  it("mantiene la muñeca con dedos recortados sin estimar apertura y rechaza una palma oculta",()=>{
+    const service=new HandAnalysisService();
+    const hand=points(21);
+    hand[8]!.x=1.05;
+    Object.assign(service,{model:{detectForVideo:()=>({landmarks:[hand],handedness:[[{categoryName:"Right",score:.93}]]})}});
+    const video=inputs().captured;
+    const extractor=new HandFeatureExtractor();
+    const detected=service.analyze(video,10);
+    expect(detected[0]?.landmarks[8]?.visibility).toBe(0);
+    expect(extractor.extract(detected,10)[0]?.openness).toBeNull();
+    hand[0]!.x=.55;
+    expect(extractor.extract(service.analyze(video,110),110)[0]?.speed).toBeCloseTo(.5);
+    hand[5]!.y=-.02;
+    expect(service.analyze(video,210)).toHaveLength(0);
+  });
   it("produce la misma orientación y los mismos parpadeos con resultados idénticos del modelo",()=>{
     let score=0;
     const result=()=>({faceLandmarks:[points(478)],

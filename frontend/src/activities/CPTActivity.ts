@@ -44,6 +44,7 @@ export class CPTActivity {
   private readonly visuals: CPTVisuals;
 
   private state: CPTActivityState = CPTActivityState.Instructions;
+  private blockSequence: string[] = [];
   private practiceSequence: string[] = [];
   private currentPracticeTrialNumber = 0;
   private currentBlockIndex = 0;
@@ -234,6 +235,10 @@ export class CPTActivity {
     this.telemetry?.onStateChange(this.state);
     this.currentBlockIndex = blockIndex;
     this.currentBlock = block;
+    const count=this.config.trialsPerBlock ?? 0;
+    const balanced=this.config.targetProbability===0.25 && count>0 &&
+      block.durationMs >= 500 + count*(this.config.stimulusDurationMs+this.config.interStimulusIntervalMs);
+    this.blockSequence=balanced ? generateCPTTrialSequence(count,this.config) : [];
     this.currentBlockStartedAt = performance.now();
     this.currentBlockTrialNumber = 0;
     this.currentStimulus = null;
@@ -272,7 +277,8 @@ export class CPTActivity {
       return;
     }
 
-    const stimulus = generateCPTStimulus(this.config);
+    if (this.blockSequence.length && this.currentBlockTrialNumber>=this.blockSequence.length) return;
+    const stimulus = this.blockSequence[this.currentBlockTrialNumber] ?? generateCPTStimulus(this.config);
     const isTarget = isCPTTarget(stimulus, this.config);
     const stimulusStartedAt = performance.now();
 
@@ -294,6 +300,7 @@ export class CPTActivity {
         this.metricsManager.getElapsedSessionTime(stimulusStartedAt)
     });
     this.telemetry?.onTrialStart({
+      onsetMs: stimulusStartedAt,
       trialNumber: this.currentBlockTrialNumber,
       globalTrialNumber: this.globalTrialNumber,
       stimulusId: stimulus,
@@ -345,7 +352,10 @@ export class CPTActivity {
     this.interTrialTimeoutId = window.setTimeout(() => {
       this.interTrialTimeoutId = null;
       this.beginOfficialTrial();
-    }, this.config.interStimulusIntervalMs);
+    }, this.blockSequence.length && this.currentBlock
+      ? Math.max(this.config.interStimulusIntervalMs, this.currentBlockStartedAt + 500 +
+          this.currentBlockTrialNumber*(this.currentBlock.durationMs-500)/this.blockSequence.length - performance.now())
+      : this.config.interStimulusIntervalMs);
     if (reason === "response" && completedTrial) this.visuals.sendLetter(completedTrial.stimulus);
   }
 
@@ -425,16 +435,18 @@ export class CPTActivity {
     }
 
     this.state = CPTActivityState.Finished;
-    this.telemetry?.onStateChange(this.state);
     this.responseEnabled = false;
     this.trialFinished = true;
     this.cleanupTimers();
     this.distractorManager.disableAll();
+    this.telemetry?.onStateChange(this.state);
     this.clearScreen();
 
     const results = this.metricsManager.endSession();
     this.telemetry?.onActivityResult(
-      results as unknown as Record<string, unknown>
+      {...results, protocolVersion:this.blockSequence.length ? "cpt-balanced-v2" : "cpt-random-v1",
+        plannedTrialsPerBlock:this.blockSequence.length || null,
+        targetProbability:this.config.targetProbability} as unknown as Record<string, unknown>
     );
 
     console.log("CPT SESSION RESULT", results);

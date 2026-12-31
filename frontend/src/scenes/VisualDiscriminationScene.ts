@@ -127,8 +127,8 @@ export class VisualDiscriminationScene {
     this.scene = scene;
     this.guide = new VirtualGuideManager(scene, {
       theme: 'museum', quality: getExplorationQuality(),
-      beforeOpen: () => { this.cameraManager?.disablePointerLock(); this.audioManager?.stopAmbientAudio(); },
-      onClose: () => this.checkpoint?.requireExit(), onMenu: this.onReturnToMenu,
+      beforeOpen: () => { this.cameraManager?.disablePointerLock(); this.audioManager?.setAmbientVolume(0.12); },
+      onClose: () => { this.audioManager?.setAmbientVolume(0.55); this.checkpoint?.requireExit(); }, onMenu: this.onReturnToMenu,
       onComplete: () => { void this.beginEvaluationFlow(); }
     });
 
@@ -152,7 +152,13 @@ export class VisualDiscriminationScene {
         config: DEFAULT_VISUAL_DISCRIMINATION_CONFIG,
         distractorManager,
         onReturnToMenu: this.onReturnToMenu,
-        telemetry: this.telemetry ?? undefined
+        telemetry: this.telemetry ? {
+          ...this.telemetry,
+          onStateChange: state => {
+            this.audioManager?.setActivityAmbience(state, [{ id: "museumGallery", assetPath: "/assets/audio/ambient/museum-gallery.wav" }]);
+            this.telemetry?.onStateChange(state);
+          }
+        } : undefined
       });
       this.controller.showInstructions();
     };

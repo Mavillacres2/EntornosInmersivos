@@ -1,4 +1,4 @@
-import type { TimelineEvent } from "./SpecialistDataApi";
+import type { SessionDetail, TimelineEvent, TimelineResponse } from "./SpecialistDataApi";
 
 type Data = Record<string, unknown>;
 type Indicator = [string, number | null, string?];
@@ -57,6 +57,8 @@ export function cognitiveIndicators(activity: string, result: Data): Indicator[]
   const stored = !trials.length && (museum || cpt) && hits;
   metrics.push(
     ["Aciertos cronometrados", trials.length ? count : null],
+    ["Coeficiente de variación de aciertos", count >= 2 && mean !== null && mean > 0 && deviation !== null
+      ? 100 * deviation / mean : null, "%"],
     ["Tiempo medio de aciertos (ms)", stored ? number(data.meanRtMs ?? data.averageReactionTimeMs) : mean],
     ["Mediana de aciertos (ms)", stored ? number(data.medianRtMs) : median],
     ["Desviación estándar de aciertos (ms)", stored ? number(data.sdRtMs ?? data.reactionTimeStdDevMs) : deviation]
@@ -170,5 +172,76 @@ export function distractorStarts(events: TimelineEvent[], interruptions: Data[],
     (!evaluationOnly || ((!event.attemptId || !excluded.has(event.attemptId)) &&
       (event.activityState === undefined || event.activityState === "running-block"))));
   return (block: Data) => starts.filter(event =>
-    event.scenarioId === block.scenarioId && event.blockNumber === block.blockNumber).length;
+    (!block.attemptId || !event.attemptId || event.attemptId === block.attemptId) && event.scenarioId === block.scenarioId && event.blockNumber === block.blockNumber).length;
+}
+
+export function performanceByRound(activity: string, result: Data, block: number, condition: string) {
+  const museum = activity === "visual-discrimination";
+  const cpt = activity === "cpt";
+  const trials = rows(result.trials).filter(t => museum
+    ? t.blockIndex === block - 1 && t.blockType === condition
+    : t.blockNumber === block && t.condition === condition);
+  const correct = (t: Data) => museum ? t.isCorrect : cpt ? t.hit === true || t.correctRejection === true : t.correct;
+  if (!trials.length || trials.some(t => cpt
+    ? typeof t.hit !== "boolean" || typeof t.correctRejection !== "boolean"
+    : typeof correct(t) !== "boolean")) return null;
+  const values = Object.fromEntries(cognitiveIndicators(activity, {trials}));
+  const omissions = trials.map(t => museum ? t.isOmission : t.omission);
+  const errors = trials.map(t => museum ? !t.isCorrect && !t.isOmission : t.commissionError);
+  const count = (flags: unknown[]) => flags.every(flag => typeof flag === "boolean") ? flags.filter(Boolean).length : null;
+  const hits = trials.filter(correct).length;
+  return {
+    hits, total: trials.length, precision: 100 * hits / trials.length,
+    omissions: count(omissions), errors: museum && count(omissions) === null ? null : count(errors),
+    timed: values["Aciertos cronometrados"], median: values["Mediana de aciertos (ms)"], cv: values["Coeficiente de variación de aciertos"]
+  };
+}
+
+export function recordedBlinks(events: TimelineEvent[], interruptions: Data[]) {
+  const excluded = new Set(interruptions.map(i => i.attemptId).filter(Boolean));
+  const valid = events.filter(e => e.type === "BLINK" && e.activityState === "running-block" &&
+    e.scenarioId && e.blockNumber != null && (!e.attemptId || !excluded.has(e.attemptId)));
+  const durations = valid.map(e => number(e.details?.durationMs)).filter((x): x is number => x !== null && x > 0);
+  return {
+    total: valid.length,
+    bilateral: valid.filter(e => e.details?.eye === "both").length,
+    timed: durations.length,
+    mean: durations.length ? durations.reduce((sum,d) => sum + d,0) / durations.length : null
+  };
+}
+
+export function trialLinkage(item: SessionDetail["activityResults"][number],
+  groups: NonNullable<TimelineResponse["trialCoverage"]>, interruptions: Data[]) {
+  if (!item.attemptId || interruptions.some(event => event.attemptId === item.attemptId)) return null;
+  const ids = rows(item.result.trials).map(t => number(t.globalTrialNumber ?? t.trialId));
+  if (!ids.length || ids.some(id => id === null || !Number.isInteger(id) || id < 1) || new Set(ids).size !== ids.length) return null;
+  const group = groups.find(g => g.scenarioId === item.scenarioId && g.activityId === item.activityId && g.attemptId === item.attemptId);
+  if (!group) return null;
+  const linked = new Set(group.linked);
+  const head = new Set(group.withHead);
+  const missing = ids.filter(id => !linked.has(id!));
+  return {total:ids.length, linked:ids.length - missing.length, withHead:ids.filter(id => head.has(id!)).length, missing};
+}
+
+export function compareRounds(activity: string, result: Data): string {
+  const museum = activity === "visual-discrimination";
+  const trials = rows(result.trials);
+  const round = (condition: string) => {
+    const t = trials.find(t => (museum ? t.blockType : t.condition) === condition);
+    return t ? performanceByRound(activity, result, museum ? Number(t.blockIndex)+1 : Number(t.blockNumber), condition) : null;
+  };
+  const base = round(museum ? "none" : "baseline");
+  if (!base) return "";
+  const changes: string[] = [];
+  for (const [key, label] of [["visual","Visual"],["auditory","Auditiva"],["combined","Combinada"]] as const) {
+    const current = round(key);
+    if (!current) continue;
+    const diff = Math.round((current.precision - base.precision)*10)/10;
+    changes.push(label + " (" + current.hits + "/" + current.total + ") · " +
+      (diff ? Math.abs(diff).toLocaleString("es-EC") + " puntos porcentuales " + (diff > 0 ? "más" : "menos") : "igual porcentaje"));
+  }
+  if (!changes.length) return "";
+  return "Sin distractores acertó " + base.hits + " de " + base.total + " (" + Math.round(base.precision) +
+    " %). Comparación con esa ronda de la misma actividad. " + changes.join(". ") +
+    ". El orden, la dificultad y el cansancio también pueden influir. Esta comparación no establece un rango clínico.";
 }

@@ -136,7 +136,7 @@ export class DataSyncManager {
       fullBodyCamera: features.fullBody,
       motorActivity: features.motorActivity,
       analysisPerformance: features.performance,
-      ...(features.vision ? { vision: this.toSessionVision(features.vision), trunkSource: "upper-camera" as const } : {})
+      ...(features.vision ? { vision: this.toSessionVision(features.vision), trunkSource: "body-camera" as const } : {})
     };
 
     this.buffer.pushSample(sample);
@@ -225,6 +225,11 @@ export class DataSyncManager {
   }
 
   private handleAdapterEvent(event: ActivityAdapterEvent): void {
+    if (event.type === "trial") {
+      this.recordBehaviorEvent(event.phase, {globalTrialNumber:event.globalTrialNumber},
+        event.context.elapsedSessionTimeMs,event.context);
+      return;
+    }
     if (event.type === "activity-result") {
       const key = `${event.scenarioId}/${event.attemptId ?? 'legacy'}`;
       if (this.resultKeys.has(key)) return;
@@ -295,6 +300,7 @@ export class DataSyncManager {
       }
 
       try {
+        if (!(await this.buffer.flushAll())) return false;
         await this.apiClient.sendActivityResult(sessionId, result);
         this.pendingActivityResults.shift();
         this.completedScenarios.add(result.scenarioId);

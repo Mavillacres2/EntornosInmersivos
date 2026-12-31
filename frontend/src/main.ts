@@ -10,6 +10,7 @@ import { SpecialistAccess } from "./specialist/SpecialistAccess";
 import { PerformanceProbe } from "./performance/PerformanceProbe";
 import { EvaluationJourney } from "./flow/EvaluationJourney";
 import "./style.css";
+import "./refinements.css";
 
 import { showApplicationLogin } from "./specialist/ApplicationLogin";
 function startApplication(): void {
@@ -102,3 +103,6 @@ function startApplication(): void {
   specialist.show();
 }
 showApplicationLogin(startApplication);
+
+import { storedPhotos } from "./analysis/PhotoEvidence";
+void storedPhotos().catch(()=>{});

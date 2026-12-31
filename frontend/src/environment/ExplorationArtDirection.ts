@@ -89,7 +89,7 @@ export class ExplorationArtDirection {
     const texture=new DynamicTexture('art-floor-detail',256,this.scene,true),context=texture.getContext() as unknown as CanvasRenderingContext2D;
     const image=context.createImageData(256,256);
     for(let y=0;y<256;y++)for(let x=0;x<256;x++){
-      const seam=theme==='classroom'?(y%64<2?-.14:0):theme==='space'?(x<3||y<3?-.15:0):0;
+      const seam=theme==='classroom' && y%64===0 ? -.035 : 0;
       const grain=theme==='classroom'?Math.sin(y*.85+Math.sin(x*.04)*1.8)*.025:Math.sin(x*1.9+y*2.7)*.012;
       const value=Math.round((.95+grain+seam)*255),offset=(y*256+x)*4;image.data.set([value,value,value,255],offset);
     }
@@ -97,7 +97,7 @@ export class ExplorationArtDirection {
     }
     const width=theme==='classroom'?17.6:theme==='space'?11.6:14.6,depth=theme==='classroom'?15.6:13.6,z=theme==='classroom'?-2:theme==='space'?-.7:-1;
     this.add(finishArt([-width/2,.021,-depth/2,width/2,.021,-depth/2,width/2,.021,depth/2,-width/2,.021,depth/2],[0,1,2,0,2,3],[0,0,1,0,1,1,0,1]),material,[0,0,z]);
-    this.hide(theme==='classroom'?/^(floorJoint|classroomFloorJoint)/:theme==='space'?/^spaceFloor(RaisedPanel|CrossLine|LongLine)/:/^museumSubtleFloorJoint/);
+    this.hide(theme==='classroom'?/^(floorJoint|classroomFloorJoint|floorCrossLine|floorPerspectiveLine)/:theme==='space'?/^spaceFloor(RaisedPanel|CrossLine|LongLine)/:/^museumSubtleFloorJoint/);
   }
   private planetMaterials(): void {
     this.scene.meshes.filter(mesh=>mesh instanceof Mesh&&mesh.metadata?.role==='space-planet').forEach((abstractMesh,index)=>{

@@ -81,6 +81,14 @@ export class AudioManager {
     });
   }
 
+  setActivityAmbience(state:string, layers?:AmbientSoundLayer[]):void {
+    if (state==="practice-feedback") return;
+    if (state==="practice" || state==="resting" || state==="finished") {
+      this.setAmbientVolume(state==="practice" ? 0.14 : 0.25);
+      if (!this.ambientRequested) this.startAmbientAudio(layers);
+    } else this.stopAmbientAudio();
+  }
+
   startAmbientAudio(layers?: AmbientSoundLayer[]): void {
     if (!this.enabled) {
       return;

@@ -71,6 +71,27 @@ describe("sequential detector initialization", () => {
 });
 
 describe("MediaPipeManager performance scheduling", () => {
+  it("mide un cierre bilateral entre turnos de hombros con fotogramas nuevos",()=>{
+    const manager = new MediaPipeManager(TEST_CONFIG);
+    let score=0;
+    const internals=manager as unknown as {faceService:object;upperPoseService:object};
+    Object.assign(internals.faceService,{landmarker:{detectForVideo:()=>({
+      faceLandmarks:[Array.from({length:478},()=>({x:.5,y:.5,z:0}))],
+      facialTransformationMatrixes:[{data:[1,0,0,0,0,1,0,0,0,0,1,0,0,0,0,1]}],
+      faceBlendshapes:[{categories:["eyeBlinkLeft","eyeBlinkRight"].map(categoryName=>({categoryName,score}))}]
+    })}});
+    Object.assign(internals.upperPoseService,{analyze:(_:unknown,t:number)=>({
+      landmarks:createLandmarks(),quality:"good",diagnostics:{detectionTimestampMs:t}
+    })});
+    const video={srcObject:{},videoWidth:640,videoHeight:480,readyState:4,currentTime:0} as HTMLVideoElement;
+    const frames=[0,.9,.9,0].map((v,i)=>{
+      score=v;video.currentTime=i*.07;
+      return manager.analyzeUpperBodyStaggered(video,i*70);
+    });
+    expect(frames.filter(f=>f.poseUpdated)).toHaveLength(2);
+    expect(frames.flatMap(f=>f.blinkEvents??[])).toEqual([{eye:"both",durationMs:140,startTime:70,endTime:210,timestamp:210}]);
+    expect(manager.analyzeUpperBodyStaggered(video,280).blinkEvents).toEqual([]);
+  });
   it("alterna Face y Pose en CAM1 y conserva landmarks sin repetir eventos", () => {
     const manager = new MediaPipeManager(TEST_CONFIG);
     const analyzeFace = vi.fn(() => ({
@@ -112,7 +133,8 @@ describe("MediaPipeManager performance scheduling", () => {
     expect([third.faceUpdated, third.poseUpdated]).toEqual([true, false]);
     expect(analyzeFace).toHaveBeenCalledTimes(2);
     expect(analyzePose).toHaveBeenCalledTimes(1);
-    expect(second.poseLandmarks).toHaveLength(33);
+    expect(second.poseLandmarks).toHaveLength(17);
+    expect(second.poseLandmarks?.[23]).toBeUndefined();
     expect(second.blinkEvents).toEqual([]);
     const stale = manager.analyzeUpperBodyStaggered(video, 1000);
     expect(stale.poseLandmarks).toBeNull();

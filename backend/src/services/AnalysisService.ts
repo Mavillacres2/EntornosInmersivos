@@ -92,12 +92,21 @@ export class AnalysisService {
       throw new ApiError(404, "Sesion no encontrada");
     }
 
-    if (session.status === "active") {
+    const legacyDual = session.status === "finished" && session.cameraConfiguration?.fullBodyCameraConfigured &&
+      session.summary?.evaluationOnly && !session.summary.evaluationOnly.handCoverage;
+    if (session.status === "active" || legacyDual) {
       const [samples, events] = await Promise.all([
         this.repository.getSamplesForSummary(sessionId),
         this.repository.getEventsForSummary(sessionId)
       ]);
-      return { ...session, summary: buildSessionSummary(sessionId, samples, events), provisional: true };
+      const summary = buildSessionSummary(sessionId, samples, events);
+      if (legacyDual) {
+        const { handCoverage, posture } = summary.evaluationOnly;
+        return { ...session, summary: { ...session.summary, evaluationOnly: {
+          ...session.summary.evaluationOnly, handCoverage, posture
+        } } };
+      }
+      return { ...session, summary, provisional: true };
     }
     return session;
   }

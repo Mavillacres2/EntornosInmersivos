@@ -4,6 +4,9 @@ import {
   specialistIcon
 } from "./SpecialistComponents";
 import type { SpecialistAction, SpecialistSection } from "./SpecialistComponents";
+import { participantView } from "./ParticipantView";
+import { resultsLibrary } from "./ResultsLibrary";
+import { researchView } from "./ResearchView";
 import { SpecialistResultsView } from "./SpecialistResultsView";
 import { SpecialistAccess } from './SpecialistAccess';
 
@@ -13,9 +16,11 @@ export interface SpecialistAppHandlers {
 
 const NAV_ACTIONS: SpecialistAction[] = [
   { label: "Inicio", section: "home", icon: "home" },
+  { label: "Participantes", section: "participants", icon: "people" },
   { label: "Nueva evaluación", section: "new-evaluation", icon: "plus" },
-  { label: "Evaluaciones", section: "evaluations", icon: "clipboard" },
-  { label: "Resultados", section: "results", icon: "chart" }
+  { label: "Historial y resultados", section: "results", icon: "chart" },
+  { label: "Investigación", section: "research", icon: "clipboard" },
+  { label: "Biblioteca", section: "library", icon: "book" }
 ];
 
 const PROCESS_STEPS = [
@@ -70,6 +75,8 @@ export class SpecialistApp {
     });
     layout.querySelector('.specialistSidebar')?.append(logout);
     this.root = layout;
+    const library = layout.querySelector<HTMLButtonElement>('[data-section="library"]')!;
+    resultsLibrary(layout)(layout, undefined, library);
     this.registerNavigation();
     document.body.appendChild(layout);
   }
@@ -78,7 +85,8 @@ export class SpecialistApp {
     this.root?.querySelectorAll<HTMLButtonElement>("[data-section]").forEach((button) => {
       button.addEventListener("click", () => {
         const section = button.dataset.section;
-        if (section === "home" || section === "new-evaluation" || section === "preparation" || section === "evaluations" || section === "results") {
+        if (section === "home" || section === "new-evaluation" || section === "preparation" || section === "participants" || section === "results" || section === "research") {
+          this.resultSessionId = undefined;
           this.activeSection = section;
           this.render();
         }
@@ -88,11 +96,13 @@ export class SpecialistApp {
 
   private createView(): HTMLElement {
     switch (this.activeSection) {
+      case "research": return SpecialistAccess.gate(() => researchView(id => this.showResults(id)));
       case "home": return this.createDashboard();
       case "new-evaluation": return this.createNewEvaluation();
       case "preparation": return this.createPreparation();
-      case "evaluations": return SpecialistAccess.gate(()=>new SpecialistResultsView({ mode: "evaluations" }).create());
-      case "results": return SpecialistAccess.gate(()=>new SpecialistResultsView({ mode: "results",openSessionId:this.resultSessionId }).create());
+      case "participants": return SpecialistAccess.gate(() => participantView(id => this.showResults(id)));
+      case "library": return this.createDashboard();
+      case "results": return SpecialistAccess.gate(()=>new SpecialistResultsView({ openSessionId:this.resultSessionId }).create());
     }
   }
 
@@ -102,15 +112,15 @@ export class SpecialistApp {
     section.innerHTML = `
       <article class="specialistHero v1Hero" aria-labelledby="evaluationHeroTitle">
         <div class="heroContent"><p class="specialistEyebrow">Observar · Comprender · Acompañar</p>
-          <h2 id="evaluationHeroTitle">Una mirada más completa a cada actividad</h2>
-          <p>Un espacio de trabajo para preparar experiencias inmersivas y revisar el desempeño junto con indicadores de movimiento y orientación.</p>
-          <div class="v1Tags"><span>3 entornos</span><span>Práctica guiada</span><span>Indicadores por sesión</span></div>
+          <h2 id="evaluationHeroTitle">Prepare una sesión o revise sus resultados</h2>
+          <p>Tres actividades guiadas para observar respuestas, tiempos y movimiento.</p>
+          <div class="heroActions"><button type="button" class="primaryAction" data-section="new-evaluation">Iniciar evaluación</button><button type="button" class="secondaryAction" data-section="results">Ver resultados</button></div>
         </div><div class="cognitiveVisual"><img src="/cognitive-assessment-hero.png" alt="Ilustración de conexiones y actividad cognitiva" /></div>
       </article>
-      <section class="processSection" aria-labelledby="evaluationProcessTitle"><div class="sectionHeading"><div><p class="specialistEyebrow">Su espacio de trabajo</p><h2 id="evaluationProcessTitle">Un recorrido, paso a paso</h2></div><p>Para preparar una sesión, abra «Nueva evaluación» en el menú.</p></div>
+      <section class="processSection" aria-labelledby="evaluationProcessTitle"><div class="sectionHeading"><div><p class="specialistEyebrow">Su espacio de trabajo</p><h2 id="evaluationProcessTitle">Etapas de la evaluación</h2></div></div>
         <ol class="processSteps">${PROCESS_STEPS.map((step,index)=>`<li class="processStep"><div class="processStepIcon"><span class="processNumber">${index+1}</span>${specialistIcon(step.icon)}</div><div><h3>${step.title}</h3><p>${step.description}</p></div></li>`).join('')}</ol>
       </section>
-      <div class="v1InfoGrid"><article><span class="v1InfoIcon">${specialistIcon('activity')}</span><h3>El desempeño en contexto</h3><p>Consulte respuestas, tiempos y eventos junto con indicadores conductuales. Revise siempre la calidad de la captura.</p></article><article><span class="v1InfoIcon">${specialistIcon('camera')}</span><h3>La imagen se procesa aquí</h3><p>El video se analiza en el equipo. Se envían indicadores y resultados, no grabaciones de la cámara.</p></article><article><span class="v1InfoIcon">${specialistIcon('clipboard')}</span><h3>Una herramienta de apoyo</h3><p>Los resultados complementan la revisión del especialista. No generan un diagnóstico automático.</p></article></div>`;
+      <div class="v1InfoGrid"><article><span class="v1InfoIcon">${specialistIcon('activity')}</span><h3>El desempeño en contexto</h3><p>Consulte respuestas, tiempos y eventos junto con indicadores conductuales. Revise siempre la calidad de la captura.</p></article><article><span class="v1InfoIcon">${specialistIcon('camera')}</span><h3>La imagen se procesa aquí</h3><p>El video se analiza en el equipo. Se envían indicadores y resultados. Las imágenes opcionales de pruebas con adultos se guardan sin cifrar en este navegador durante 24 horas.</p></article><article><span class="v1InfoIcon">${specialistIcon('clipboard')}</span><h3>Una herramienta de apoyo</h3><p>Los resultados complementan la revisión del especialista. No generan un diagnóstico automático.</p></article></div>`;
     return section;
   }
 
@@ -164,8 +174,10 @@ export class SpecialistApp {
       case "home": return "Panel del especialista";
       case "new-evaluation": return "Nueva evaluación";
       case "preparation": return "Preparación de la evaluación";
-      case "evaluations": return "Evaluaciones";
-      case "results": return "Resultados";
+      case "participants": return "Participantes";
+      case "library": return "Biblioteca";
+      case "research": return "Investigación";
+      case "results": return "Historial y resultados";
     }
   }
 
@@ -174,7 +186,9 @@ export class SpecialistApp {
       case "home": return "Bienvenido al entorno de evaluación. Gestione y prepare una nueva sesión.";
       case "new-evaluation": return "Complete la información necesaria antes de preparar el entorno de evaluación.";
       case "preparation": return "Verifique el entorno antes de pasar al módulo de cámaras.";
-      case "evaluations": return "Consulte el historial y el estado de las sesiones registradas.";
+      case "participants": return "Busca un código y despliega sus sesiones para revisar la evolución.";
+      case "library": return "Indicadores de la evaluación.";
+      case "research": return "Audite la captura y exporte indicadores por sesión y actividad.";
       case "results": return "Explore indicadores conductuales y rendimiento cognitivo por sesión.";
     }
   }

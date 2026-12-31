@@ -1,4 +1,5 @@
 import type { ScenarioId } from '../ui/ScenarioPresentation';
+export const activityIds: Record<ScenarioId, string> = { 'classroom': 'go-no-go', 'space-station': 'cpt', 'interactive-museum': 'visual-discrimination' };
 export const ACTIVITIES: readonly ScenarioId[] = ['classroom', 'space-station', 'interactive-museum'];
 export type ActivityStatus = 'pending' | 'in-progress' | 'completed' | 'interrupted' | 'technical-error';
 export type FlowState = 'CAMERA_SETUP' | 'MENU_WELCOME' | 'MENU_READY' | 'ACTIVITY_LOADING' | 'ACTIVITY_EXPLORATION' | 'ACTIVITY_PRACTICE' | 'ACTIVITY_EVALUATION' | 'ACTIVITY_FINISHED' | 'ACTIVITY_INTERRUPTED' | 'RETURNING_TO_MENU' | 'SESSION_COMPLETED' | 'FAREWELL_ANIMATION' | 'SESSION_FINISHED' | 'SPECIALIST_RESULTS';

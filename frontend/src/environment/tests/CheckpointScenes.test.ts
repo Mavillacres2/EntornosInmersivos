@@ -28,7 +28,7 @@ vi.mock('../../guides/VirtualGuideManager',()=>({VirtualGuideManager:class {isOp
   open(){if(this.isOpen)return;this.isOpen=true;this.options.beforeOpen();state.checkpoints[0].completeGuide=this.options.onComplete;}
   setQuality(){}}}));
 vi.mock('../../scenes/SceneVisuals',()=>({configureSceneAntialiasing(){}}));
-vi.mock('../../audio/AudioManager',()=>({AudioManager:class {initialize(){return Promise.resolve();}setEnabled(){}dispose(){}stopAmbientAudio(){}startAmbientAudio(){}}}));
+vi.mock('../../audio/AudioManager',()=>({AudioManager:class {initialize(){return Promise.resolve();}setEnabled(){}dispose(){}stopAmbientAudio(){}startAmbientAudio(){}setAmbientVolume(){}setActivityAmbience(){}}}));
 vi.mock('../../characters/CharacterManager',()=>({CharacterManager:class {initialize(){return Promise.resolve();}setMode(){}dispose(){}}}));
 vi.mock('../../characters/SpaceCharacterManager',()=>({SpaceCharacterManager:class {initialize(){return Promise.resolve();}lookAtActivityParticipant(){}dispose(){}}}));
 vi.mock('../../characters/MuseumCharacterManager',()=>({MuseumCharacterManager:class {initialize(){return Promise.resolve();}setMode(){}dispose(){}}}));

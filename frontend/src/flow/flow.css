@@ -8,3 +8,26 @@ body[data-activity-active] .guideTop [data-action="menu"]{visibility:hidden}
 .hostMessage,.hostName{position:fixed;z-index:92}
 
 .activityExit[data-warning=true]{background:#fff2cc;color:#553308;border-color:#dca843;max-width:calc(100vw - 32px)}
+
+.moveLesson { max-height:92dvh; overflow:auto; width:min(92vw,530px); border:0; border-radius:28px; color:#103953; text-align:center; padding:24px; font:600 18px/1.4 system-ui; background:#f3fffc; }
+.moveLesson::backdrop { background:#082335a8; }
+.moveLesson h2 { margin:0 0 18px; }
+.moveLesson button { border:0; border-radius:16px; padding:14px; font:inherit; cursor:pointer; background:#dcf1f2; color:#103953; }
+.moveLesson button:last-child { background:#086961; color:white; }
+.keyLesson { display:flex; align-items:center; justify-content:center; flex-wrap:wrap; gap:8px; }
+.keyLesson b { background:#ffdc83; padding:5px 10px; border-radius:9px; box-shadow:0 4px #d6a749; }
+.lumaMini { width:clamp(130px,24vh,218px); overflow:visible; }
+.nextAdventure { outline:4px solid #ffc64a; position:relative; overflow:visible!important; }
+.nextAdventure .nextLuma { position:absolute; pointer-events:none; bottom:90%; right:5%; z-index:4; }
+.nextAdventure .nextLuma .lumaMini { width:clamp(110px,12vw,175px); height:auto; max-height:21vh; }
+.lumaArm { transform-origin:79px 85px; transform:rotate(64deg); }
+@media(prefers-reduced-motion:no-preference) {
+  .lumaMini { animation:lumaFloat 1.6s ease-in-out alternate infinite; }
+  .lumaArm { animation:lumaPoint .8s ease-in-out alternate infinite; }
+  .keyLesson b { animation:keyTap 1.8s infinite; }
+  .keyLesson b:nth-child(2) { animation-delay:.6s; }
+  .keyLesson b:nth-child(3) { animation-delay:1.2s; }
+  @keyframes lumaFloat { from{translate:0 -8px} to{translate:0 2px} }
+  @keyframes lumaPoint { from{transform:rotate(25deg)} to{transform:rotate(84deg)} }
+  @keyframes keyTap { 15%{transform:translateY(4px);box-shadow:none} 32%{transform:none} }
+}

@@ -9,6 +9,7 @@ export function readingGuide(summary: Record<string, unknown>, api: SpecialistDa
   const issues: Issue[] = [];
   const examples: string[] = [];
   const angle = summary.posture as Record<string, { count: number; mean: number | null }> | undefined;
+  const bodySource = (summary.posture as {source?:string} | undefined)?.source === "CAM2";
   const hasAngles = (summary.measurementVersions as string[] | undefined)?.includes("camera-quality-v3");
   const percentage = (n: number, d: number) => {
     const value = 100 * n / d;
@@ -35,15 +36,15 @@ export function readingGuide(summary: Record<string, unknown>, api: SpecialistDa
     const n = measured.headMeasuredSamples!;
     const trunk = quality.trunkAvailable!;
     const tiltCount = hasAngles && angle?.trunk ? angle.trunk.count : quality.trunkLean!;
-    examples.push("CAM1 · Se pudo estimar la inclinación en " + ratio(tiltCount, total) +
+    examples.push((bodySource ? "CAM2" : "CAM1") + " · Se pudo estimar la inclinación en " + ratio(tiltCount, total) +
       " muestras. El porcentaje indica cobertura, no cuánto se inclinó la persona.");
-    section.innerHTML = `<p class="specialistEyebrow">CAM1 · Calidad de la medición</p>
+    section.innerHTML = `<p class="specialistEyebrow">Calidad de la medición</p>
       <h3>¿Qué se pudo medir?</h3>
       <div class="coverageGrid">${gauge("Orientación de cabeza", n)}
       ${gauge("Movimiento de cabeza", quality.headMotion!)}
       ${gauge("Tronco detectado", trunk)}
       ${gauge("Movimiento de tronco", measured.trunkMeasuredSamples!)}
-      ${gauge("Inclinación de tronco", tiltCount)}${hasAngles && angle?.shoulders ? gauge("Ángulo de hombros", angle.shoulders.count) : ""}</div>`;
+      ${gauge(bodySource ? "CAM2 · Inclinación de tronco" : "Inclinación de tronco", tiltCount)}${hasAngles && angle?.shoulders ? gauge("Ángulo de hombros", angle.shoulders.count) : ""}</div>`;
     const note = document.createElement("p");
     note.className = "qualityCaution";
     const lines = [n ? `Se registró desvío de cabeza en ${quality.headDeviated} de ${n} orientaciones medidas.` : "Sin datos de orientación."];
@@ -58,13 +59,14 @@ export function readingGuide(summary: Record<string, unknown>, api: SpecialistDa
             "° en promedio absoluto sobre " + data.count + " muestras válidas.");
         }
       }
-      if (tiltCount > 1 && tiltCount < total) lines.push("La media solo describe los momentos con eje visible. Para mejorar la cobertura encuadre cabeza, hombros y ambas caderas.");
+      if (tiltCount > 1 && tiltCount < total) lines.push("La media solo describe los momentos con eje visible. Para mejorar la cobertura encuadre hombros y caderas en la cámara corporal.");
     }
     if (!trunk) lines.push("Sin detecciones de tronco. Compruebe que ambos hombros estén visibles.");
     note.textContent = lines.join(" ");
     section.append(note);
     add("cobertura",total-n,total,"La orientación solo se calcula con detecciones válidas. Revise los intervalos sin medición.");
-    add("inclinacion",trunk-tiltCount,trunk,"Revise la visibilidad de ambas caderas. Una medición de hombros no permite por sí sola evaluar inclinación.");
+    const reference = bodySource ? total : trunk;
+    add("inclinacion",reference-tiltCount,reference,"Revise la visibilidad de ambas caderas. Una medición de hombros no permite por sí sola evaluar inclinación.");
   }
 
   function activity(name: string, entries: [string, number | null, string?][]) {
@@ -94,7 +96,7 @@ export function readingGuide(summary: Record<string, unknown>, api: SpecialistDa
     help.innerHTML = `<summary>Cómo interpretar estos resultados</summary>
       <dl>
         <dt>1. ¿Hubo datos suficientes?</dt><dd>Revise primero la cobertura. Cada muestra corresponde a un instante de captura. Un cero medido es distinto de un dato ausente. Las muestras cercanas pueden pertenecer al mismo movimiento.</dd>
-        <dt>2. ¿Qué detectó CAM1?</dt><dd>La orientación describe hacia dónde apunta la cabeza. No confirma la dirección de la mirada ni la atención. El movimiento indica desplazamiento entre imágenes. El ángulo del tronco necesita hombros y caderas. El desnivel de hombros por sí solo no lo sustituye. Una cámara torcida afecta ambos ángulos.</dd>
+        <dt>2. ¿Qué detectó CAM1?</dt><dd>La orientación describe hacia dónde apunta la cabeza. No confirma la dirección de la mirada ni la atención. El movimiento indica desplazamiento entre imágenes. En las nuevas sesiones, CAM2 estima la inclinación usando hombros y caderas. El desnivel de hombros por sí solo no lo sustituye. Una cámara torcida afecta ambos ángulos.</dd>
         <dt>3. ¿Qué pedía la tarea?</dt><dd>Una omisión es no responder cuando se debía. Una comisión es responder cuando se debía esperar. En el museo un error de selección es elegir otra cara. Compare cada error con las oportunidades de cometerlo.</dd>
         <dt>4. ¿Qué significa el tiempo?</dt><dd>1 000 ms equivalen a un segundo. La mediana es el valor central de los aciertos cronometrados. Si la media es mayor, revise si unas pocas respuestas largas la elevaron. Esperar correctamente no genera tiempo de reacción.</dd>
         <dt>5. ¿Apareció el distractor?</dt><dd>Programado indica intención. Inicio registrado indica que el sistema lo activó. En el museo una respuesta temprana puede evitarlo. Compare bloques de la misma tarea y revise el número de ensayos. El inicio no confirma que el participante lo percibiera ni que causara un error.</dd>

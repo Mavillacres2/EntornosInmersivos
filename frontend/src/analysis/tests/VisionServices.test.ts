@@ -10,6 +10,20 @@ const video = () => ({ srcObject: {}, readyState: 2, videoWidth: 640, videoHeigh
 afterEach(() => vi.unstubAllGlobals());
 
 describe("servicios de visión", () => {
+  it("separa manos con la misma etiqueta solo con muñecas claras", () => {
+    const service = new HandAnalysisService();
+    const pose = points(33);
+    pose[15]!.x = .25;
+    pose[16]!.x = .75;
+    const landmarks = [points(21),points(21)];
+    landmarks[0]![0]!.x = .26;
+    landmarks[1]![0]!.x = .74;
+    const handedness = landmarks.map(()=>[{categoryName:"Right",score:.95}]);
+    Object.assign(service,{model:{detectForVideo:()=>({landmarks,handedness})}});
+    expect(service.analyze(video(),10,pose).map(h=>h.side)).toEqual(["left","right"]);
+    pose[15]!.visibility = .2;
+    expect(service.analyze(video(),20,pose)).toHaveLength(1);
+  });
   it("exige todos los puntos de encuadre dentro de la imagen y rechaza varias personas", () => {
     const service = new PoseAnalysisService(0.55, [11, 12, 23, 24, 25, 26, 27, 28, 31, 32]);
     const result = { landmarks: [points(33)] };
@@ -61,13 +75,16 @@ describe("servicios de visión", () => {
     manager.dispose();
   });
 
-  it("descarta mano parcial o lateralidad incierta y recupera 21 puntos sin inventarlos", () => {
+  it("conserva la palma visible sin usar la punta recortada y rechaza lateralidad incierta", () => {
     const service = new HandAnalysisService();
     const result = { landmarks: [points(21)], handedness: [[{ categoryName: "Left", score: 0.95 }]] };
     Object.assign(service, { model: { detectForVideo: () => result, close: () => undefined } });
     expect(service.analyze(video(), 0)[0]?.landmarks).toHaveLength(21);
     result.landmarks[0][20].x = 1.2;
-    expect(service.analyze(video(), 10)).toEqual([]);
+    expect(service.analyze(video(), 10)[0]?.landmarks[20]?.visibility).toBe(0);
+    result.landmarks[0][0].x = -0.01;
+    expect(service.analyze(video(), 15)).toEqual([]);
+    result.landmarks[0][0].x = 0.5;
     result.landmarks[0][20].x = 0.5;
     result.handedness[0][0].score = 0.4;
     expect(service.analyze(video(), 20)).toEqual([]);

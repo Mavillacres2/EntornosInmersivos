@@ -136,8 +136,8 @@ export class SpaceStationScene {
     this.scene = scene;
     this.guide = new VirtualGuideManager(scene, {
       theme: 'space', quality: getExplorationQuality(),
-      beforeOpen: () => { this.cameraManager?.disablePointerLock(); this.audioManager?.stopAmbientAudio(); },
-      onClose: () => this.checkpoint?.requireExit(), onMenu: this.onReturnToMenu,
+      beforeOpen: () => { this.cameraManager?.disablePointerLock(); this.audioManager?.setAmbientVolume(0.12); },
+      onClose: () => { this.audioManager?.setAmbientVolume(0.55); this.checkpoint?.requireExit(); }, onMenu: this.onReturnToMenu,
       onComplete: () => { void this.beginEvaluationFlow(); }
     });
 
@@ -168,7 +168,13 @@ export class SpaceStationScene {
         metricsManager,
         distractorManager,
         config: DEFAULT_CPT_SESSION_CONFIG,
-        telemetry: this.telemetry ?? undefined
+        telemetry: this.telemetry ? {
+          ...this.telemetry,
+          onStateChange: state => {
+            this.audioManager?.setActivityAmbience(state, SPACE_AMBIENT_LAYERS);
+            this.telemetry?.onStateChange(state);
+          }
+        } : undefined
       });
       this.activity.showInstructions();
     };

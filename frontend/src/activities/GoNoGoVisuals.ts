@@ -213,7 +213,7 @@ export function drawGoNoGoBoard(context: CanvasRenderingContext2D, width: number
     ruleCard(ctx, 1338, 362, narrow ? 810 : 986, 246, false, true);
     ctx.font = "400 50px Arial";
     ctx.fillStyle = "#d0e3dc";
-    ctx.fillText("Al pulsar, la cápsula recogerá la esfera con un destello.", 1280, 716);
+    ctx.fillText("ESPACIO es la tecla larga de abajo. Púlsala una vez para practicar.", 1280, 716);
   } else if (copy.countdown) {
     ctx.font = "400 52px Arial";
     copy.lines.slice(0, 2).forEach((line, index) => ctx.fillText(line, 1280, 300 + index * 78));

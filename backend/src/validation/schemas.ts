@@ -147,6 +147,9 @@ export const behaviorSampleSchema = z
     motorActivity: movementFeaturesSchema,
     analysisPerformance: z
       .object({
+        faceFps: finiteNumber.nonnegative().optional(),
+        shoulderFps: finiteNumber.nonnegative().optional(),
+        handFps: finiteNumber.nonnegative().optional(),
         upperAnalysisFps: finiteNumber.nonnegative(),
         fullBodyAnalysisFps: finiteNumber.nonnegative(),
         renderFps: nullableFiniteNumber
@@ -158,6 +161,7 @@ export const behaviorSampleSchema = z
 export const behaviorEventTypeSchema = z.enum([
   "ACTIVITY_STARTED",
   "ACTIVITY_INTERRUPTED",
+  "TRIAL_STARTED", "TRIAL_ENDED", "TRIAL_FACE_OBSERVED",
   "BLINK",
   "OFF_TASK_ORIENTATION_START",
   "OFF_TASK_ORIENTATION_END",
@@ -192,6 +196,7 @@ export const behaviorEventSchema = z
       .object({
         reason: z.string().trim().max(120).optional(),
         activityState: z.string().trim().max(120).optional(),
+        globalTrialNumber: z.int().positive().optional(),
         eye: z.enum(["left", "right", "both"]).optional(),
         startTime: finiteNumber.nonnegative().optional(),
         endTime: finiteNumber.nonnegative().optional(),

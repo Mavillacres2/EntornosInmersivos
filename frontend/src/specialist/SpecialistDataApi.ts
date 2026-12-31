@@ -18,6 +18,7 @@ export interface SessionListResponse {
 export interface SessionDetail extends SessionListItem {
   cameraConfiguration?: Record<string, boolean>;
   activityResults: Array<{
+    attemptId?: string;
     scenarioId: string;
     activityId: string;
     completedAt: string;
@@ -27,6 +28,7 @@ export interface SessionDetail extends SessionListItem {
 }
 
 export interface TimelineSample {
+  analysisPerformance?: {faceFps?:number; shoulderFps?:number; handFps?:number};
   attemptId?:string;
   activityState?:string|null;
   elapsedMs: number;
@@ -50,6 +52,11 @@ export interface TimelineEvent {
 }
 
 export interface TimelineResponse {
+  peaks?: Array<{attempt:string; signal:string; value:number; times:number[]}>;
+  originalCount?: number;
+  handsByAttempt?: Array<{scenarioId:string; attemptId:string; total:number; checked:number;
+    left:number; right:number; both:number; leftSpeed:number; rightSpeed:number}>;
+  trialCoverage?: Array<{scenarioId:string; activityId:string; attemptId:string; linked:number[]; withHead:number[]}>;
   samples: TimelineSample[];
   events: TimelineEvent[];
 }

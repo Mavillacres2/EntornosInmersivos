@@ -11,8 +11,9 @@ describe('instruction examples', () => {
   it('marks museum examples as unscored and shows exactly one different face', () => {
     const demo = visualRuleDemo('museum');
     expect(demo).toContain('NO CUENTA PUNTOS');
-    expect(demo.match(/☺/g)).toHaveLength(2);
-    expect(demo.match(/☹/g)).toHaveLength(1);
+    expect(demo.match(/🙂/g)).toHaveLength(2);
+    expect(demo.match(/😮/g)).toHaveLength(1);
+    expect(demo).toContain('class="differentFace">😮');
     expect(demo).not.toContain('<button');
   });
 });

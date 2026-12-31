@@ -179,8 +179,8 @@ export class VirtualGuideManager {
         button.className = 'guideTry';
         button.setAttribute('aria-label',museum ? 'Cara ' + (index + 1) : choice.querySelector('strong')!.textContent!);
         button.addEventListener('click', () => {
-          const correct = museum ? index === 2 : index === 0;
-          hint.textContent = correct ? '¡Muy bien! Ya puedes continuar.' : museum ? 'Esa se repite. Mira la boca e intenta otra vez.' : 'Con ese dibujo esperamos. Prueba el otro.';
+          const correct = museum ? index === 1 : index === 0;
+          hint.textContent = correct ? '¡Muy bien! Ya puedes continuar.' : museum ? 'Esa se repite. Busca la que aparece una sola vez.' : 'Con ese dibujo esperamos. Prueba el otro.';
           this.root!.dataset.choice = correct ? 'correct' : 'retry';
         });
         choice.append(button);
@@ -206,7 +206,8 @@ export class VirtualGuideManager {
     this.root.querySelector('.guidePlaybackStatus')!.textContent = status;
     const next = this.root.querySelector<HTMLButtonElement>('[data-action="next"]')!;
     next.disabled = !this.flow.acknowledged;
-    next.innerHTML = `${this.flow.index === this.clips.length - 1 ? 'Ir a las instrucciones' : 'Continuar'} ${worldIcon('arrow')}`;
+    next.classList.toggle("readyToContinue", !next.disabled && !this.root.classList.contains("is-speaking"));
+    next.innerHTML = `${this.flow.index === this.clips.length - 1 ? '¡Vamos a practicar!' : 'Continuar'} ${worldIcon('arrow')}`;
   }
   private advance(): void {
     if (!this.flow) return;

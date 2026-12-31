@@ -113,7 +113,7 @@ export class VisualDiscriminationController {
       "Dos son iguales y una es diferente.",
       "Apunta a la cara diferente y haz clic.",
       "Primero vamos a practicar.",
-      "Pulsa 1 para empezar. M para volver al menú."
+      "Pulsa Enter para practicar. La tecla M te lleva al menú."
     ]);
   }
 
@@ -299,6 +299,7 @@ export class VisualDiscriminationController {
     this.createHitBoxes();
     this.stimulusOnsetMs = performance.now();
     this.telemetry?.onTrialStart({
+      onsetMs: this.stimulusOnsetMs,
       trialNumber:
         this.state === "running-block"
           ? this.currentTrialIndex
@@ -442,6 +443,10 @@ export class VisualDiscriminationController {
   }
 
   private handlePointerDown(): void {
+    if (this.state === "instructions" && this.config.inputMode === "reticle-click") {
+      this.startPractice();
+      return;
+    }
     if (this.config.inputMode !== "reticle-click") {
       return;
     }
@@ -474,7 +479,7 @@ export class VisualDiscriminationController {
       return;
     }
 
-    if (event.code === "Digit1" && this.state === "instructions") {
+    if (["Digit1", "Numpad1", "Enter"].includes(event.code) && this.state === "instructions") {
       event.preventDefault();
       this.startPractice();
       return;

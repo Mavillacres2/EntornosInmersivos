@@ -254,7 +254,6 @@ async function openResults(sessionId: string) {
   if (!r.ok) throw Error("Synthetic specialist login failed");
   document.body.append(
     new SpecialistResultsView({
-      mode: "results",
       openSessionId: sessionId,
     }).create(),
   );

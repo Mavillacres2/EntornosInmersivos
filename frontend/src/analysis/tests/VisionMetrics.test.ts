@@ -5,6 +5,26 @@ import { HandFeatureExtractor } from "../features/HandFeatureExtractor";
 import type { HandDetection } from "../types/AnalysisTypes";
 
 describe("pestañeo temporal", () => {
+  it("separa cierres consecutivos sin solapamiento", () => {
+    const b = new BlinkFeatureExtractor();
+    b.extract(0,0,0);
+    b.extract(.9,0,60);
+    b.extract(.9,0,120);
+    expect(b.extract(0,.9,180).events.map(e=>e.eye)).toEqual(["left"]);
+    b.extract(0,.9,240);
+    expect(b.extract(0,0,300).events.map(e=>e.eye)).toEqual(["right"]);
+  });
+  it("descarta duplicados y no completa cierres entre rondas", () => {
+    const b = new BlinkFeatureExtractor();
+    b.extract(0,0,0);
+    b.extract(.9,.9,70);
+    expect(b.extract(.9,.9,70).eyes).toBeNull();
+    expect(b.extract(0,0,140).events).toEqual([]);
+    b.extract(.9,.9,210);
+    b.extract(.9,.9,280);
+    b.markUnavailable();
+    expect(b.extract(0,0,350).events).toEqual([]);
+  });
   it.each(["left", "right", "both"] as const)("registra %s solo tras cierre sostenido y reapertura", eye => {
     const blink = new BlinkFeatureExtractor();
     blink.extract(0, 0, 0);
@@ -86,13 +106,26 @@ describe("movimiento de manos", () => {
     const extractor = new HandFeatureExtractor();
     const hand: HandDetection = { side: "left", handednessConfidence: 0.95,
       landmarks: Array.from({ length: 21 }, (_, i) => ({ x: 0.2 + i * 0.01, y: 0.3, z: 0, visibility: 1 })) };
-    expect(extractor.extract([hand], 0)[0].speed).toBeNull();
+    const right = { ...structuredClone(hand), side: "right" as const };
+    expect(extractor.extract([hand, right], 0)[0].speed).toBeNull();
     hand.landmarks[0].x += 0.1;
     expect(extractor.extract([hand], 100)[0].speed).toBeCloseTo(1);
-    extractor.extract([], 200);
+    right.landmarks[0].x += 0.2;
+    expect(extractor.extract([right], 200)[0].speed).toBeNull();
     hand.landmarks[0].x += 0.3;
     const recovered = extractor.extract([hand], 300)[0];
     expect(recovered.speed).toBeNull();
     expect(recovered.travelDistance).toBeCloseTo(0.1);
   });
+});
+
+it("rechaza una unión de cierres que exceda la ventana y reinicia ante tiempo inválido",()=>{
+  const b = new BlinkFeatureExtractor();
+  b.extract(0,0,0);
+  for (let t=100;t<=500;t+=100) b.extract(.9,t>=400?.9:0,t);
+  b.extract(0,.9,600);
+  b.extract(0,.9,700);
+  expect(b.extract(0,0,800).events).toEqual([]);
+  expect(b.extract(.9,.9,NaN).eyes).toBeNull();
+  expect(b.extract(0,0,900).eyes?.blinkCount).toBe(0);
 });

@@ -124,7 +124,10 @@ export class BehaviorDataBuffer {
     const batch = this.samples.slice(0, this.options.batchSize);
 
     await this.sender.sendSamples(batch);
-    this.samples.splice(0, batch.length);
+    const acknowledged = new Set(batch);
+    let count = 0;
+    while (count < this.samples.length && acknowledged.has(this.samples[count]!)) count++;
+    this.samples.splice(0, count);
     return true;
   }
 
@@ -154,7 +157,10 @@ export class BehaviorDataBuffer {
     const batch = this.events.slice(0, this.options.batchSize);
 
     await this.sender.sendEvents(batch);
-    this.events.splice(0, batch.length);
+    const acknowledged = new Set(batch);
+    let count = 0;
+    while (count < this.events.length && acknowledged.has(this.events[count]!)) count++;
+    this.events.splice(0, count);
     return true;
   }
 

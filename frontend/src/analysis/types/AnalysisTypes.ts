@@ -129,6 +129,9 @@ export interface CameraPositionQuality {
 }
 
 export interface AnalysisPerformanceSnapshot {
+  faceFps?: number;
+  shoulderFps?: number;
+  handFps?: number;
   upperAnalysisFps: number;
   fullBodyAnalysisFps: number;
   renderFps: number | null;

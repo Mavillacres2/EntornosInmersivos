@@ -19,7 +19,7 @@ export class VisionWorkerHandler {
         this.runtime?.dispose();
         this.sources.clear();
         this.runtime = this.makeRuntime(request.config);
-        await this.runtime.initialize();
+        await this.runtime.initialize(request.role);
       } else {
         const runtime = this.runtime;
         if (!runtime) throw new Error("La detección del Worker no está inicializada.");
@@ -42,6 +42,7 @@ export class VisionWorkerHandler {
             : request.mode === "upper"
               ? runtime.analyzeUpperBody(video, request.timestampMs, request.includeFaceLandmarks)
               : runtime.analyzeUpperBodyStaggered(video, request.timestampMs, request.includeFaceLandmarks);
+          if (request.mode === "upper-staggered" && !request.includeFaceLandmarks && "faceLandmarks" in frame) frame.faceLandmarks = null;
           return { id: request.id, type: "frame", frame, diagnostics: runtime.getPerformanceDiagnostics() };
         }
       }

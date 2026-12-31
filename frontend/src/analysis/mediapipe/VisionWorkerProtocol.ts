@@ -3,7 +3,7 @@ import type { FullBodyAnalysisFrame, UpperBodyAnalysisFrame } from "../types/Ana
 
 export type VisionMode = "upper" | "upper-staggered" | "body";
 export type VisionCommand =
-  | { type: "initialize"; config: AnalysisConfig }
+  | { type: "initialize"; config: AnalysisConfig; role?: "upper" | "body" }
   | { type: "reset-upper"; resetMetrics: boolean }
   | { type: "reset-body" }
   | { type: "analyze"; mode: VisionMode; image: ImageBitmap | null;

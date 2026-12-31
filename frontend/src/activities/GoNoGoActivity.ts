@@ -344,6 +344,7 @@ export class GoNoGoActivity {
         this.metricsManager.getElapsedSessionTime(stimulusStartedAt)
     });
     this.telemetry?.onTrialStart({
+      onsetMs: stimulusStartedAt,
       trialNumber: this.currentBlockTrialNumber,
       globalTrialNumber: this.globalTrialNumber,
       stimulusId: stimulusType,
@@ -487,11 +488,11 @@ export class GoNoGoActivity {
     }
 
     this.state = ActivityState.Finished;
-    this.telemetry?.onStateChange(this.state);
     this.responseEnabled = false;
     this.trialFinished = true;
     this.cleanupTimers();
     this.distractorManager.disableAll();
+    this.telemetry?.onStateChange(this.state);
     this.disposeStimulus();
 
     const results = this.metricsManager.endSession();
