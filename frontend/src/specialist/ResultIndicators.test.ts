@@ -1,5 +1,22 @@
 import { expect, it } from "vitest";
-import { trialLinkage, recordedBlinks, performanceByRound, cognitiveIndicators, distractorStarts } from "./ResultIndicators";
+import { trialLinkage, recordedBlinks, performanceByRound, cognitiveIndicators, distractorStarts, observationSummary, difficultyLabel } from "./ResultIndicators";
+
+it("explica los tiempos sobre aciertos válidos y conserva oportunidades sin respuesta",()=>{
+  const trials=[400,500,600,null].map(reactionTimeMs=>({isTarget:true,hit:reactionTimeMs!==null,correctRejection:false,reactionTimeMs}));
+  const info=observationSummary("cpt",{trials});
+  expect(info).toMatchObject({total:4,opportunities:4,waiting:0,timed:3});
+  expect(info.text).toContain("3 respuestas correctas cronometradas de 4 objetivos");
+  expect(info.caution).toContain("Pocas observaciones");
+  expect(observationSummary("cpt",{hits:4,averageReactionTimeMs:500}).timed).toBeNull();
+  expect(observationSummary("cpt",{trials:[]}).text).not.toContain("NaN");
+});
+
+it("no presenta porcentajes imposibles y traduce la dificultad sin cambiar identificadores",()=>{
+  expect(Object.fromEntries(cognitiveIndicators("cpt",{hits:4,correctRejections:0,totalTrials:3}))["Precisión"]).toBeNull();
+  expect(difficultyLabel("easy")).toBe("Fácil");
+  expect(difficultyLabel("medium")).toBe("Intermedio");
+  expect(difficultyLabel("hard")).toBe("Difícil");
+});
 
 it("incluye los rechazos del CPT sin asignarles tiempo", () => {
   const values = Object.fromEntries(cognitiveIndicators("cpt", {

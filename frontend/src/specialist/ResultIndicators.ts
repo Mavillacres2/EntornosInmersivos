@@ -12,7 +12,33 @@ function rows(value: unknown): Data[] {
 }
 
 function percentage(correct: number | null, total: number | null): number | null {
-  return correct !== null && total !== null && total > 0 ? 100 * correct / total : null;
+  return correct !== null && total !== null && total > 0 && correct >= 0 && correct <= total ? 100 * correct / total : null;
+}
+
+export function difficultyLabel(value: unknown): string {
+  return ({easy:"Fácil",medium:"Intermedio",hard:"Difícil"} as Record<string,string>)[String(value)] ?? "Sin dificultad identificada";
+}
+
+/** Presentation only: the original trials and statistical formulas are preserved. */
+export function observationSummary(activity: string, result: Data) {
+  const metrics = Object.fromEntries(cognitiveIndicators(activity, result));
+  const all = rows(result.trials);
+  const museum = activity === "visual-discrimination";
+  const flags = all.map(t => museum ? true : activity === "cpt" ? t.isTarget :
+    t.stimulusType === "go" ? true : t.stimulusType === "no-go" ? false : null);
+  const known = all.length > 0 && flags.every(v => typeof v === "boolean");
+  const total = number(metrics.Ensayos) ?? (all.length || null);
+  const opportunities = number(metrics["Ensayos de respuesta"]) ?? (museum ? total : known ? flags.filter(Boolean).length : null);
+  const waiting = number(metrics["Ensayos de espera"]) ?? (known ? flags.filter(v => v === false).length : null);
+  const timed = number(metrics["Aciertos cronometrados"]);
+  const count = timed === null ? "Cantidad de respuestas cronometradas no disponible en esta sesión." :
+    "Media, mediana y desviación estándar calculadas sobre " + timed + " respuestas correctas cronometradas" +
+    (opportunities === null ? "." : " de " + opportunities + (activity === "cpt" ? " objetivos presentados." : " oportunidades de responder.")) +
+    " El coeficiente de variación (CV) usa esas mismas observaciones cuando hay al menos dos y la media es positiva.";
+  const caution = timed === null ? "No se puede verificar el tamaño de muestra del estadístico histórico." :
+    timed === 0 ? "Sin tiempos válidos de aciertos para calcular estos estadísticos." : timed < 8 ?
+    "Pocas observaciones: interprete los tiempos con cautela. Con menos de ocho no se aplica la regla descriptiva de aciertos prolongados; no es un umbral clínico." : "";
+  return {total, opportunities, waiting, timed, text: count, caution};
 }
 
 export function cognitiveIndicators(activity: string, result: Data): Indicator[] {
@@ -193,7 +219,8 @@ export function performanceByRound(activity: string, result: Data, block: number
   return {
     hits, total: trials.length, precision: 100 * hits / trials.length,
     omissions: count(omissions), errors: museum && count(omissions) === null ? null : count(errors),
-    timed: values["Aciertos cronometrados"], median: values["Mediana de aciertos (ms)"], cv: values["Coeficiente de variación de aciertos"]
+    timed: values["Aciertos cronometrados"], median: values["Mediana de aciertos (ms)"], cv: values["Coeficiente de variación de aciertos"],
+    observations: observationSummary(activity, {trials})
   };
 }
 

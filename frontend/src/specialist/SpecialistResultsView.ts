@@ -2,7 +2,7 @@ import { organize } from "./ResultsExplorer";
 import { resultsLibrary } from "./ResultsLibrary";
 import { eventHistory, eventName } from "./EventHistory";
 import { readingGuide } from "./ReadingGuide";
-import { compareRounds, trialLinkage, performanceByRound, recordedBlinks, cognitiveIndicators, describeActivity, distractorStarts } from "./ResultIndicators";
+import { compareRounds, trialLinkage, performanceByRound, recordedBlinks, cognitiveIndicators, describeActivity, distractorStarts, observationSummary } from "./ResultIndicators";
 import { SpecialistDataApi } from "./SpecialistDataApi";
 import type { SessionDetail, SessionListItem, TimelineEvent, TimelineSample, TimelineResponse } from "./SpecialistDataApi";
 import { createNoticeCard, specialistIcon } from "./SpecialistComponents";
@@ -135,13 +135,13 @@ export class SpecialistResultsView {
         ${metric("Muestras", summary.sampleCount, "registros")}
         ${metric("Registros con desvío de cabeza", summary.offTaskOrientationPercentage, "% de registros medidos")}
         ${metric("Episodios de desvío", orientationAvailable ? summary.offTaskEpisodeCount : null, "episodios")}
-        ${metric("Actividad motora global", summary.globalMotorActivityMean, "promedio")}
+        ${metric("Actividad motora global · CAM2", summary.globalMotorActivityMean, "anchos de hombros entre detecciones")}
         ${metric("Orientaciones tras distractores", orientationAvailable ? summary.distractorResponseCount : null, "eventos")}
         ${metric("Intervalo medio hasta el desvío", summary.meanDistractorOrientationLatencyMs, "ms")}
-        ${metric("Movimiento de cabeza", summary.headMovementMean, "promedio derivado")}
-        ${metric("Variabilidad de cabeza", summary.headMovementVariability, "indicador derivado")}
-        ${metric("Movimiento de tronco", summary.trunkMovementMean, "promedio derivado")}
-        ${metric("Variabilidad de tronco", summary.trunkMovementVariability, "indicador derivado")}
+        ${metric("Movimiento angular de cabeza · CAM1", summary.headMovementMean, "grados entre detecciones (°)")}
+        ${metric("Variabilidad angular de cabeza", summary.headMovementVariability, "grados (°)")}
+        ${metric("Desplazamiento de tronco superior · CAM1", summary.trunkMovementMean, "anchos de hombros entre detecciones")}
+        ${metric("Variabilidad de desplazamiento superior", summary.trunkMovementVariability, "anchos de hombros")}
         ${metric("Desvío acumulado", orientationAvailable ? seconds(summary.offTaskTotalTimeMs) : null, "s")}
         ${metric("Duración media del desvío", seconds(summary.meanOffTaskDurationMs), "s")}
         ${metric("Duración máxima del desvío", seconds(summary.maxOffTaskDurationMs), "s")}
@@ -192,7 +192,7 @@ export class SpecialistResultsView {
     if(integrity && integrity.evaluationSamples === 0 && Number(integrity.capturedSamples)>0) {
       detail.querySelector(".integrityNotice")!.textContent = formatNumber(integrity.capturedSamples) + " muestras capturadas. Aún no hay muestras de evaluación válidas. La exploración, la práctica y los intentos interrumpidos se pueden consultar en la gráfica, pero quedan fuera de los indicadores.";
     }
-    if(integrity&&Number(integrity.excludedBoundaryEvents)>0){const excluded=document.createElement('p');excluded.className='integrityNotice';excluded.textContent=`${formatNumber(integrity.excludedBoundaryEvents)} eventos de episodios incompletos fueron excluidos del resumen de evaluación. Revise la línea temporal y el JSON completo.`;detail.append(excluded);}
+    if(integrity&&Number(integrity.excludedBoundaryEvents)>0){const excluded=document.createElement('p');excluded.className='integrityNotice';excluded.textContent=`${formatNumber(integrity.excludedBoundaryEvents)} eventos de episodios incompletos fueron excluidos del resumen de evaluación. Revise el historial de eventos incluido en el JSON; sus muestras conductuales son una selección para visualización.`;detail.append(excluded);}
     const interruptions=Array.isArray(storedSummary.interruptions)?storedSummary.interruptions as Array<Record<string,unknown>>:[];
     if(interruptions.length){const list=document.createElement('section');list.className='interruptionList';const title=document.createElement('h3');title.textContent='Intentos interrumpidos';list.append(title);for(const item of interruptions){const row=document.createElement('p');const phase=String(item.activityState??'');row.textContent=`${scenarioLabel(String(item.scenarioId))} · ${formatDuration(Number(item.elapsedMs))} desde el inicio de la sesión · ${phase==='running-block'?'Evaluación':phase.startsWith('practice')?'Práctica':phase==='resting'?'Descanso':phase==='exploring'?'Exploración':'Fuera de ronda o fase desconocida'}`;list.append(row);}detail.append(list);}
     const chart = detail.querySelector<HTMLElement>(".timelineChart")!;
@@ -257,7 +257,7 @@ export class SpecialistResultsView {
         const line = (side:string, count:number, speed:number) =>
           count === 0 ? side + " · Medición insuficiente (sin detecciones)" : side + " · " + count + " visibles · " + (speed ? speed + " con velocidad" : "sin velocidad medible");
         card.innerHTML = `<strong>${escapeHtml(scenarioLabel(row.scenarioId))}</strong>
-          <p>Al menos una mano en <b>${visible} de ${row.total}</b> muestras (${Math.round(100 * visible / row.total)} %).</p>
+          <p>Al menos una mano en <b>${visible} de ${row.total}</b> muestras (${row.total > 0 && visible >= 0 && visible <= row.total ? formatNumber(100 * visible / row.total) + " %" : "cobertura no disponible"}).</p>
           <p>${line("Izquierda",row.left,row.leftSpeed)}<br>${line("Derecha",row.right,row.rightSpeed)}</p>
           <p>Ambas · ${row.both} · Sin detección · ${row.checked-visible} · Sin lectura · ${row.total-row.checked}</p>`;
         coverage.append(card);
@@ -306,7 +306,7 @@ export class SpecialistResultsView {
     const comparison = detail.querySelector(".blockTable")!;
     const byTask = document.createElement("section");
     byTask.className = "taskComparison";
-    byTask.innerHTML = "<h4>Desempeño por condición prevista</h4><p>Compare dentro de una misma tarea. El orden y el cansancio pueden influir. CV expresa variación relativa de tiempos de acierto.</p>";
+    byTask.innerHTML = "<h4>Desempeño por condición prevista</h4><p>Compare dentro de una misma tarea. El orden y el cansancio pueden influir. El coeficiente de variación (CV) expresa variación relativa de tiempos de acierto.</p>";
     for (const item of session.activityResults ?? []) {
       const trials = item.result.trials;
       if (!Array.isArray(trials)) continue;
@@ -324,12 +324,12 @@ export class SpecialistResultsView {
         if (!row) continue;
         lines.push(`<tr><th scope="row">${block} · ${escapeHtml(conditionLabel(condition))}</th>
           <td>${row.hits} / ${row.total}</td><td><meter min="0" max="100" value="${row.precision}" aria-label="Precisión"></meter> ${formatNumber(row.precision)} %</td>
-          <td>${formatNumber(row.omissions)}</td><td>${formatNumber(row.errors)}</td><td>${formatNumber(row.median)}</td><td>${formatNumber(row.cv)}</td></tr>`);
+          <td>${formatNumber(row.omissions)}</td><td>${formatNumber(row.errors)}</td><td>${formatNumber(row.median)}</td><td>${formatNumber(row.cv)}</td><td>${escapeHtml(row.observations.text)} ${escapeHtml(row.observations.caution)}</td></tr>`);
       }
       if (!lines.length) continue;
       const panel = document.createElement("details");
       panel.innerHTML = `<summary>${escapeHtml(scenarioLabel(item.scenarioId))} · ${escapeHtml(activityLabel(item.activityId))}</summary>
-        <div class="sessionTableWrap"><table class="sessionTable"><thead><tr><th>Ronda</th><th>Aciertos</th><th>Precisión</th><th>Omisiones</th><th>${museum ? "Selecciones erróneas" : "Comisiones"}</th><th>Mediana (ms)</th><th>CV (%)</th></tr></thead><tbody>${lines.join("")}</tbody></table></div>`;
+        <div class="sessionTableWrap"><table class="sessionTable"><thead><tr><th>Ronda</th><th>Aciertos</th><th>Precisión</th><th>Omisiones</th><th>${museum ? "Selecciones erróneas" : "Comisiones"}</th><th>Mediana (ms)</th><th>Coeficiente de variación (CV, %)</th><th>Observaciones de tiempos</th></tr></thead><tbody>${lines.join("")}</tbody></table></div>`;
       byTask.append(panel);
     }
     if (byTask.querySelector("details")) comparison.before(byTask);
@@ -338,6 +338,17 @@ export class SpecialistResultsView {
     detail.querySelector('[data-export="json"]')?.addEventListener("click", () => downloadJson(session, timeline));
     detail.querySelector('[data-export="csv"]')?.addEventListener("click", () => downloadCsv(session, timeline));
     detail.querySelector("[data-print]")?.addEventListener("click", () => window.print());
+    const exportScope=document.createElement("section");exportScope.className="exportScope";
+    const original=isNumber(timeline.originalCount)&&timeline.originalCount>=timeline.samples.length?timeline.originalCount:null;
+    const selection=original===null?`${timeline.samples.length} muestras recibidas; total original no disponible`:`${timeline.samples.length} muestras seleccionadas de ${original} originales`;
+    const reduction=original===null?"No se puede verificar si la serie está reducida.":original>timeline.samples.length?"La serie contiene una selección reducida de instantes.":"Se incluyen todos los instantes recibidos, con campos seleccionados.";
+    exportScope.innerHTML=`<h4>Contenido de las exportaciones</h4><p>PDF: resumen descriptivo de las actividades y dimensiones, con cantidades de observaciones. No contiene todas las tablas ni las muestras originales.</p>
+      <p>CSV: ${selection}; columnas conductuales, sin resultados cognitivos ni historial de eventos. Incluye las fases recibidas, como exploración, práctica, descanso y evaluación cuando existen. Los filtros de pantalla no cambian esta exportación.</p>
+      <p>JSON: sesión, resultados cognitivos, resúmenes y ${timeline.events.length} eventos recibidos, junto con esa misma serie conductual. Incluye el número de observaciones por actividad y bloque. Conserva las fases e intentos almacenados; los filtros de pantalla no se aplican. No es un respaldo de todos los campos originales ni contiene fotografías. ${reduction}</p>
+      <p>Unidades del CSV: movimiento y desvío de cabeza en grados; desplazamiento superior y actividad corporal en anchos de hombros. Las celdas vacías indican mediciones ausentes; los ceros se conservan. Los nombres de columnas e identificadores técnicos mantienen su formato de intercambio.</p>`;
+    detail.append(exportScope);
+    for(const button of detail.querySelectorAll<HTMLButtonElement>("[data-export]"))button.title=button.dataset.export==="csv"?"CSV de muestras seleccionadas · todas las fases recibidas":"JSON de resultados y serie seleccionada · todas las fases recibidas";
+    detail.querySelector<HTMLButtonElement>("[data-print]")!.title="PDF del resumen descriptivo; no incluye todos los registros";
     for (const [selector, label] of [
       [".reviewChecklist", "Prioridades de revisión"],
       [".sessionReading", "Recuentos por actividad"],
@@ -366,6 +377,7 @@ export class SpecialistResultsView {
       const entries = cognitiveIndicators(item.activityId, item.result);
       report(activityLabel(item.activityId), entries);
       const values = Object.fromEntries(entries);
+      const observations = observationSummary(item.activityId, item.result);
       const overview = [
         ["Precisión", values["Precisión"], "%"],
         ["Aciertos", values["Respuestas correctas"], values["Ensayos"] ? " de " + values["Ensayos"] : ""],
@@ -381,11 +393,12 @@ export class SpecialistResultsView {
         <h4>${escapeHtml(activityLabel(item.activityId))}</h4></div>
         <section class="readingHighlights">${overview.map(([name, value, unit]) =>
           `<section><small>${name}</small><strong>${formatNumber(value)}${value == null ? "" : unit}</strong></section>`).join("")}</section>
+        <p class="statSupport">${escapeHtml(observations.text)} ${escapeHtml(observations.caution)}</p>
         <button type="button" class="resultToggle" aria-expanded="false">Interpretación y desglose</button>
         <p class="readingNote">${escapeHtml(describeActivity(entries))} ${escapeHtml(compareRounds(item.activityId, item.result))}</p>
         ${comparison}
         <dl>${entries.filter(([label]) => !/^(Combinada ·|(Con|Sin) inicio ·)/.test(label) && !overview.some(([name]) => name === label) && !["Respuestas correctas","Mediana de aciertos (ms)"].includes(label)).map(([label, value, unit]) =>
-          `<div><dt>${escapeHtml(label)}</dt><dd>${formatNumber(value)}${value === null ? "" : unit ?? ""}</dd></div>`
+          `<div data-indicator="${escapeHtml(label)}"><dt>${escapeHtml(label)}</dt><dd>${formatNumber(value)}${value === null ? "" : unit ?? ""}</dd></div>`
         ).join("")}</dl>${timing}`;
       const toggle = card.querySelector("button")!;
       toggle.setAttribute("aria-label", "Interpretación y desglose de " + activityLabel(item.activityId));
@@ -403,14 +416,19 @@ export class SpecialistResultsView {
 
 function renderTimeline(data: TimelineResponse, interruptions: Record<string, unknown>[]): HTMLElement {
   const panel = document.createElement("div");
-  if (!data.samples.length) return drawTimeline(data);
+  if (!data.samples.length && !data.events.length) return drawTimeline(data);
   const excluded = new Set(interruptions.map(i => i.attemptId).filter(Boolean));
-  const worlds = [...new Set(data.samples.map(s => s.scenarioId).filter((id): id is string => !!id))];
+  const contexts=[...data.samples,...data.events];
+  const worlds = [...new Set(contexts.map(s => s.scenarioId).filter((id): id is string => !!id))];
+  const activities=[...new Set(contexts.map(s=>s.activityId).filter((id):id is string=>!!id))];
+  const conditions=[...new Set(contexts.map(s=>s.condition).filter((id):id is string=>!!id))];
   panel.innerHTML = `<div class="traceFilters">
     <label>Escenario<select><option value="">Todos</option>${worlds.map(id=>`<option value="${escapeHtml(id)}">${escapeHtml(scenarioLabel(id))}</option>`).join("")}</select></label>
     <label>Fase<select><option value="">Todas las fases</option><option value="valid">Evaluación sin interrupción</option><option value="excluded">Intentos interrumpidos</option><option value="practice">Práctica</option></select></label>
     <label>Ronda<select><option value="">Todas</option>${[1,2,3,4].map(n=>`<option>${n}</option>`).join("")}</select></label>
     <label>Señal<select><option value="">Todas</option><option value="head">Cabeza</option><option value="trunk">Tronco</option><option value="motor">Actividad motora CAM2</option></select></label>
+    <label>Actividad de la serie<select><option value="">Todas</option>${activities.map(id=>`<option value="${escapeHtml(id)}">${escapeHtml(activityLabel(id))}</option>`).join("")}</select></label>
+    <label>Condición de la serie<select><option value="">Todas</option>${conditions.map(id=>`<option value="${escapeHtml(id)}">${escapeHtml(conditionLabel(id))}</option>`).join("")}</select></label>
     <label><input type="checkbox" checked> Distractores</label>
     <button type="button">Restablecer</button></div>
     <p class="traceSummary"></p><div class="tracePlot"></div>
@@ -427,57 +445,65 @@ function renderTimeline(data: TimelineResponse, interruptions: Record<string, un
     filters[1]!.value = "valid";
     filters[2]!.value = String(target.block ?? "");
     filters[3]!.value = target.signal;
+    filters[4]!.value = "";filters[5]!.value = "";
     refresh(target);
   });
   function refresh(target?:{attempt:string;time:number;block:number|null}) {
-    const [world, phase, round, signal] = Array.from(filters, f => f.value);
+    const [world, phase, round, signal, activity, condition] = Array.from(filters, f => f.value);
     const include = (s: TimelineResponse["samples"][number] | TimelineEvent) =>
-      (!world || s.scenarioId === world) && (!round || String(s.blockNumber) === round) &&
+      (!world || s.scenarioId === world) && (!round || String(s.blockNumber) === round) && (!activity || s.activityId === activity) && (!condition || s.condition === condition) &&
       (!phase || (phase === "valid" ? s.activityState === "running-block" && !excluded.has(s.attemptId)
         : phase === "excluded" ? excluded.has(s.attemptId) : s.activityState?.startsWith("practice")));
     const samples = data.samples.filter(include);
-    const events = data.events.filter(e => include(e) && e.type === "DISTRACTOR_STARTED");
+    const events = data.events.filter(e => include(e) && ["DISTRACTOR_STARTED","TRIAL_STARTED","TRIAL_ENDED"].includes(e.type));
+    const visibleEvents = events.filter(e => toggle.checked || e.type !== "DISTRACTOR_STARTED");
+    const distractorCount = events.filter(e => e.type === "DISTRACTOR_STARTED").length;
     panel.querySelector(".traceSummary")!.textContent = samples.length ?
-      samples.length + " muestras en la gráfica · " + events.length + " inicios de distractor · Tiempo desde el inicio de sesión" + ((data.originalCount ?? 0) > data.samples.length ? " · Serie reducida de " + data.originalCount + " muestras originales" : "") :
-      "Sin muestras para esta selección. Prueba otra fase o ronda.";
+      samples.length + " muestras en la gráfica · " + distractorCount + " inicios de distractor · Tiempo desde el inicio de sesión" + ((data.originalCount ?? 0) > data.samples.length ? " · Serie reducida de " + data.originalCount + " muestras originales" : "") :
+      "Sin muestras conductuales para esta selección · " + visibleEvents.length + " marcas temporales disponibles. Pruebe otra fase o ronda.";
     slider.hidden = !samples.length;
     plot.replaceChildren();
     reading.textContent = "";
-    if (!samples.length) return;
+    if (!samples.length) {plot.append(drawTimeline({samples:[],events:visibleEvents}));return;}
     const rows = samples.map(s => !signal ? s : {...s, fullBodyCamera:signal === "motor" ? s.fullBodyCamera : undefined,upperCamera:{
       head:signal === "head" ? s.upperCamera?.head : undefined,
       trunk:signal === "trunk" ? s.upperCamera?.trunk : undefined
     }});
-    plot.append(drawTimeline({samples:rows,events:toggle.checked ? events : []}));
-    const svg = plot.querySelector("svg")!;
-    const line = document.createElementNS("http://www.w3.org/2000/svg","line");
-    line.setAttribute("y1","20");line.setAttribute("y2","258");line.setAttribute("stroke","#364c62");
-    svg.append(line);
-    const [start,end] = bounds(rows,toggle.checked ? events : []);
+    plot.append(drawTimeline({samples:rows,events:visibleEvents}));
+    const svgs = Array.from(plot.querySelectorAll<SVGSVGElement>("svg[data-time-plot]"));
+    const lines = svgs.map(svg => {
+      const line = document.createElementNS("http://www.w3.org/2000/svg","line");
+      line.classList.add("traceCursor");
+      line.setAttribute("y1","15");line.setAttribute("y2",svg.dataset.cursorBottom ?? "120");line.setAttribute("stroke","#364c62");
+      svg.append(line); return line;
+    });
+    const [start,end] = bounds(rows,visibleEvents);
+    const position = (time:number) => {
+      const x = String(80 + 900 * (time-start)/(end-start));
+      lines.forEach((line,i) => {if (!line.parentNode) svgs[i]!.append(line);line.setAttribute("x1",x);line.setAttribute("x2",x);line.dataset.timeMs=String(time);});
+    };
     slider.max = String(rows.length - 1);
     function show(index: number) {
-      if (!line.parentNode) svg.append(line);
       slider.hidden = false;
       const s = rows[index]!;
-      const x = String(54 + 928 * (s.elapsedMs-start)/(end-start));
-      line.setAttribute("x1",x);line.setAttribute("x2",x);
+      position(s.elapsedMs);
       slider.value = String(index);
       const phaseName = s.activityState === "running-block" ? "Tarea" : s.activityState?.startsWith("practice") ? "Práctica" :
         s.activityState === "resting" ? "Descanso" : s.activityState === "exploring" ? "Exploración" : s.activityState === "countdown" ? "Cuenta regresiva" : "Fuera de tarea";
       reading.textContent = [formatDuration(s.elapsedMs),s.scenarioId ? scenarioLabel(s.scenarioId) : "Entre actividades",
         phaseName, s.blockNumber && "Ronda " + s.blockNumber,excluded.has(s.attemptId) && "Intento interrumpido",
-        (!signal || signal === "head") && "Cabeza " + formatNumber(s.upperCamera?.head?.movementMagnitude),
-        (!signal || signal === "trunk") && "Tronco " + formatNumber(s.upperCamera?.trunk?.movementMagnitude),
-        (!signal || signal === "motor") && "Actividad motora " + formatNumber(s.fullBodyCamera?.globalMotorActivity)].filter(Boolean).join(" · ");
+        (!signal || signal === "head") && "Cabeza " + formatNumber(s.upperCamera?.head?.movementMagnitude) + " ° entre detecciones",
+        (!signal || signal === "trunk") && "Tronco " + formatNumber(s.upperCamera?.trunk?.movementMagnitude) + " anchos de hombros",
+        (!signal || signal === "motor") && "Actividad motora " + formatNumber(s.fullBodyCamera?.globalMotorActivity) + " anchos de hombros"].filter(Boolean).join(" · ");
     }
     slider.oninput = () => show(Number(slider.value));
-    svg.onpointermove = e => {
+    svgs.forEach(svg => {svg.onpointermove = e => {
       const transform = svg.getScreenCTM();
       if (!transform) return;
       const x = new DOMPoint(e.clientX,e.clientY).matrixTransform(transform.inverse()).x;
-      const time = start + (x-54)/928*(end-start);
+      const time = start + (x-80)/900*(end-start);
       show(rows.reduce((best,s,i)=>Math.abs(s.elapsedMs-time)<Math.abs(rows[best]!.elapsedMs-time)?i:best,0));
-    };
+    };});
     if (signal) {
       const read = (s: TimelineSample) => signal === "motor" ? s.fullBodyCamera?.globalMotorActivity :
         signal === "head" ? s.upperCamera?.head?.movementMagnitude : s.upperCamera?.trunk?.movementMagnitude;
@@ -497,12 +523,10 @@ function renderTimeline(data: TimelineResponse, interruptions: Record<string, un
         Math.abs(s.elapsedMs-target.time)<0.001);
       if (exact>=0) show(exact);
       else if (target.time >= start && target.time <= end && rows.some(s=>s.attemptId===target.attempt && s.blockNumber===target.block)) {
-        const x = String(54 + 928 * (target.time-start)/(end-start));
-        line.setAttribute("x1",x);
-        line.setAttribute("x2",x);
+        position(target.time);
         reading.textContent = "Foto a los " + (target.time/1000).toFixed(2) + " s · Instante ausente de la serie reducida.";
       } else {
-        line.remove();
+        lines.forEach(line=>line.remove());
         slider.hidden = true;
         reading.textContent = "Foto fuera del intervalo visible de este intento. No se asignó otra muestra.";
       }
@@ -523,27 +547,47 @@ function bounds(samples:TimelineResponse["samples"], events:TimelineEvent[]):[nu
 
 function drawTimeline(timeline: TimelineResponse): HTMLElement {
   const wrapper = document.createElement("div");
-  wrapper.className = "timelineCanvas";
-  if (!timeline.samples.length) { wrapper.appendChild(createNoticeCard("Sin serie temporal", "No existen muestras conductuales para esta sesión.")); return wrapper; }
-  const width = 1000, height = 300, left = 54, right = 18, top = 20, bottom = 42;
+  wrapper.className = "timelineCanvas tracePanels";
+  if (!timeline.samples.length && !timeline.events.length) { wrapper.appendChild(createNoticeCard("Sin serie temporal", "No existen muestras conductuales ni marcas temporales disponibles para esta sesión.")); return wrapper; }
   const [minTime,maxTime] = bounds(timeline.samples, timeline.events);
-  const values = timeline.samples.flatMap((sample) => [sample.upperCamera?.head?.movementMagnitude, sample.upperCamera?.trunk?.movementMagnitude, sample.fullBodyCamera?.globalMotorActivity]).filter(isNumber);
-  const maxValue = Math.max(...values, 0.01);
-  const x = (time: number) => left + ((time-minTime) / (maxTime-minTime)) * (width - left - right);
-  const y = (value: number) => height - bottom - (value / maxValue) * (height - top - bottom);
-  const path = (getter: (sample: TimelineResponse["samples"][number]) => number | null | undefined) => {
+  const x = (time: number) => 80 + ((time-minTime) / (maxTime-minTime)) * 900;
+  const axis = (height:number) => `<line x1="80" y1="${height-30}" x2="980" y2="${height-30}" stroke="#bccbd4"/><text x="80" y="${height-8}">${formatDuration(minTime)}</text><text x="980" y="${height-8}" text-anchor="end">${formatDuration(maxTime)} desde inicio de sesión</text>`;
+  const signals: Array<[string,string,string,(s:TimelineSample)=>number|null|undefined]> = [
+    ["Movimiento angular de cabeza · CAM1","° entre detecciones","seriesHead",s=>s.upperCamera?.head?.movementMagnitude],
+    ["Desplazamiento de tronco superior · CAM1","anchos de hombros entre detecciones","seriesTrunk",s=>s.upperCamera?.trunk?.movementMagnitude],
+    ["Actividad motora corporal · CAM2","anchos de hombros entre detecciones","seriesMotor",s=>s.fullBodyCamera?.globalMotorActivity]
+  ];
+  for (const [name,unit,cls,read] of signals) {
+    const values = timeline.samples.map(read).filter(isNumber);
+    const height = values.length ? 150 : 80;
+    const max = Math.max(...values,0.01);
+    const y = (v:number) => 120 - 100*v/max;
     let connected=false;
-    return timeline.samples.map((sample,i)=>{const previous=timeline.samples[i-1];
-      if(previous && (sample.elapsedMs - previous.elapsedMs > 5000 || previous.scenarioId!==sample.scenarioId || previous.attemptId!==sample.attemptId || previous.blockNumber!==sample.blockNumber || previous.activityState!==sample.activityState)) connected=false;
-      const value=getter(sample);if(!isNumber(value)){connected=false;return '';}const command=connected?'L':'M';connected=true;return `${command}${x(sample.elapsedMs).toFixed(1)},${y(value).toFixed(1)}`;}).join(' ');
-  };
+    const path = timeline.samples.map((s,i)=>{
+      const previous=timeline.samples[i-1];
+      if(previous && (s.elapsedMs-previous.elapsedMs>5000 || previous.scenarioId!==s.scenarioId || previous.attemptId!==s.attemptId || previous.blockNumber!==s.blockNumber || previous.activityState!==s.activityState)) connected=false;
+      const v=read(s);if(!isNumber(v)){connected=false;return "";}
+      const command=connected?"L":"M";connected=true;return `${command}${x(s.elapsedMs).toFixed(1)},${y(v).toFixed(1)}`;
+    }).join(" ");
+    const panel=document.createElement("section");panel.className="tracePanel";
+    panel.innerHTML=`<h4>${name}</h4><small>Unidad: ${unit}. Escala vertical propia.</small>${values.length ? "" : "<p class=traceUnavailable>Señal no disponible para esta selección. No equivale a movimiento cero.</p>"}
+      <svg data-time-plot data-cursor-bottom="${height-30}" data-time-start="${minTime}" data-time-end="${maxTime}" viewBox="0 0 1000 ${height}" role="img" aria-label="${name}">${axis(height)}${values.length ? `<text x="5" y="25">${formatNumber(Math.max(...values))}</text><text x="20" y="120">0</text><path class="${cls}" d="${path}"/>` : ""}</svg>`;
+    wrapper.append(panel);
+  }
+  const events=document.createElement("section");events.className="tracePanel traceEvents";
+  const temporal=timeline.events.filter(e=>["TRIAL_STARTED","TRIAL_ENDED","DISTRACTOR_STARTED"].includes(e.type));
+  events.innerHTML=`<h4>Estímulos, respuestas y distractores</h4><small>Marcas registradas; los resultados se sitúan al cierre del ensayo, no en la pulsación.</small>${!temporal.length ? "<p>Sin marcas compatibles para esta selección. Consulte los avisos de Eventos relacionados.</p>" : ""}
+    <svg data-time-plot data-cursor-bottom="85" data-time-start="${minTime}" data-time-end="${maxTime}" viewBox="0 0 1000 115" role="img" aria-label="Eventos registrados en el tiempo">${axis(115)}${temporal.map(e=>`<line class="${e.type==="DISTRACTOR_STARTED"?"eventMarker":"trialMarker"}" x1="${x(e.elapsedMs)}" x2="${x(e.elapsedMs)}" y1="${e.type==="TRIAL_STARTED"?15:e.type==="TRIAL_ENDED"?40:65}" y2="${e.type==="TRIAL_STARTED"?35:e.type==="TRIAL_ENDED"?60:85}" stroke="${e.type==="DISTRACTOR_STARTED"?"#a96e27":"#45639b"}"><title>${escapeHtml(eventLabel(e))}</title></line>`).join("")}</svg>`;
+  wrapper.append(events);
   const distractors = timeline.events.filter((event) => event.type === "DISTRACTOR_STARTED");
-  wrapper.innerHTML = `<svg viewBox="0 0 ${width} ${height}" role="img" aria-label="Evolución temporal de indicadores conductuales"><g class="chartGrid"><line x1="${left}" y1="${top}" x2="${left}" y2="${height-bottom}"/><line x1="${left}" y1="${height-bottom}" x2="${width-right}" y2="${height-bottom}"/></g>${distractors.map((event) => `<line class="eventMarker" x1="${x(event.elapsedMs)}" y1="${top}" x2="${x(event.elapsedMs)}" y2="${height-bottom}"><title>${escapeHtml(eventLabel(event))}</title></line>`).join("")}<path class="seriesHead" d="${path((sample) => sample.upperCamera?.head?.movementMagnitude)}"/><path class="seriesTrunk" d="${path((sample) => sample.upperCamera?.trunk?.movementMagnitude)}"/><path class="seriesMotor" d="${path((sample) => sample.fullBodyCamera?.globalMotorActivity)}"/><text x="${left}" y="${height-12}">${formatDuration(minTime)}</text><text x="${width-right}" y="${height-12}" text-anchor="end">${formatDuration(maxTime)}</text><text x="8" y="${top+5}">${maxValue.toFixed(2)}</text><text x="8" y="${height-bottom}">0</text></svg><div class="eventList"><strong>Inicios visibles (${distractors.length})${distractors.length > 12 ? " · primeros 12" : ""}</strong>${distractors.slice(0, 12).map((event) => `<span>${formatDuration(event.elapsedMs)} · ${escapeHtml(conditionLabel(String(event.details?.distractorType ?? event.scenarioId ?? "Distractor")))}</span>`).join("")}</div>`;
+  const list=document.createElement("div");list.className="eventList";
+  list.innerHTML=`<strong>Inicios visibles (${distractors.length})${distractors.length>12?" · primeros 12":""}</strong>${distractors.slice(0,12).map(e=>`<span>${formatDuration(e.elapsedMs)} · ${escapeHtml(conditionLabel(String(e.details?.distractorType??"Distractor")))}</span>`).join("")}`;
+  wrapper.append(list);
   return wrapper;
 }
 
 function conditionLabel(condition: string): string {
-  const labels = new Map([["baseline","Solo tarea"], ["none","Solo tarea"], ["visual","Visual"], ["auditory","Auditiva"], ["combined","Combinada"]]);
+  const labels = new Map([["baseline","Sin distractores"], ["none","Sin distractores"], ["visual","Visual"], ["auditory","Auditiva"], ["combined","Combinada"]]);
   return labels.get(condition) ?? condition;
 }
 
@@ -557,7 +601,23 @@ function escapeHtml(value: string): string { const node = document.createElement
 function scenarioLabel(value: string): string { return ({ classroom: "Aula escolar", "space-station": "Estación espacial", "interactive-museum": "Museo interactivo" } as Record<string, string>)[value] ?? value; }
 function activityLabel(value: string): string { return ({ "go-no-go": "Go / No-Go", cpt: "CPT", "visual-discrimination": "Discriminación visual" } as Record<string, string>)[value] ?? value; }
 function eventLabel(event: TimelineEvent): string { return `${formatDuration(event.elapsedMs)} · ${eventName(event.type)} · ${conditionLabel(String(event.details?.distractorType ?? ""))}`; }
-function downloadJson(session: SessionDetail, timeline: TimelineResponse): void { download(`evaluacion-${session.participantCode}-${session.sessionId}.json`, JSON.stringify({ session, timeline }, null, 2), "application/json"); }
+function downloadJson(session: SessionDetail, timeline: TimelineResponse): void {
+  const exportInfo={description:"Resultados y serie conductual con campos seleccionados. Consulte las cantidades incluidas y originales; no es un respaldo íntegro ni incluye fotografías.",
+    samplesIncluded:timeline.samples.length,originalSamples:isNumber(timeline.originalCount)?timeline.originalCount:null,eventsIncluded:timeline.events.length,
+    phases:[...new Set(timeline.samples.map(s=>s.activityState??"unknown"))],screenFiltersApplied:false,
+    summaryScope:session.summary?.evaluationOnly?"Bloques de evaluación; se excluyen intentos interrumpidos identificables.":"Resumen recibido sin separación de fases disponible.",
+    activities:session.activityResults.map(a=>{
+      const groups=new Map<string,{block:number;condition:string}>();
+      for(const t of Array.isArray(a.result.trials)?a.result.trials as Record<string,unknown>[]:[]){
+        const block=a.activityId==="visual-discrimination"?Number(t.blockIndex)+1:t.blockNumber;
+        const condition=a.activityId==="visual-discrimination"?t.blockType:t.condition;
+        if(isNumber(block)&&typeof condition==="string")groups.set(JSON.stringify([block,condition]),{block,condition});
+      }
+      return {scenarioId:a.scenarioId,activityId:a.activityId,observations:observationSummary(a.activityId,a.result),
+        indicators:cognitiveIndicators(a.activityId,a.result),blocks:[...groups.values()].map(g=>({...g,observations:performanceByRound(a.activityId,a.result,g.block,g.condition)?.observations??null}))};
+    })};
+  download(`evaluacion-${session.participantCode}-${session.sessionId}.json`, JSON.stringify({ session, timeline, exportInfo }, null, 2), "application/json");
+}
 function downloadCsv(session: SessionDetail, timeline: TimelineResponse): void { const rows = [["participantCode","sessionId","elapsedMs","scenarioId","attemptId","activityState","blockNumber","headMovement","orientationDeviation","trunkMovement","globalMotorActivity"], ...timeline.samples.map((sample) => [session.participantCode, session.sessionId, sample.elapsedMs, sample.scenarioId ?? "", sample.attemptId??"",sample.activityState??"",sample.blockNumber ?? "", sample.upperCamera?.head?.movementMagnitude ?? "", sample.upperCamera?.head?.orientationDeviation ?? "", sample.upperCamera?.trunk?.movementMagnitude ?? "", sample.fullBodyCamera?.globalMotorActivity ?? ""])]; download(`evaluacion-${session.participantCode}-${session.sessionId}.csv`, rows.map((row) => row.map(csvCell).join(",")).join("\n"), "text/csv;charset=utf-8"); }
 function csvCell(value: unknown): string { return `"${String(value).replace(/"/g, '""')}"`; }
 function download(filename: string, content: string, type: string): void { const url = URL.createObjectURL(new Blob([content], { type })); const anchor = document.createElement("a"); anchor.href = url; anchor.download = filename; anchor.click(); URL.revokeObjectURL(url); }

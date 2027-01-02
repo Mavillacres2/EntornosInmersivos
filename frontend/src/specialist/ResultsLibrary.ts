@@ -22,14 +22,16 @@ const topics = {
   Movimiento: [
     ["Desvío de cabeza", "Porcentaje de orientaciones medidas que se apartaron de la referencia calibrada. No representa el porcentaje de tiempo distraído ni la dirección exacta de la mirada."],
     ["Episodios, duración y retorno", "Un episodio agrupa un desvío con inicio y fin. Se muestran la suma de sus duraciones, su promedio y el máximo en segundos. El retorno resume la latencia registrada hasta recuperar la orientación de referencia."],
-    ["Movimiento y variabilidad", "El movimiento mide el cambio de posición entre detecciones. La variabilidad resume cuánto fluctúa ese cambio. Son valores derivados, no centímetros ni grados. Compare mediciones con encuadres y cobertura semejantes."],
-    ["Actividad motora global · CAM2", "Resume el movimiento corporal observado por la cámara de cuerpo completo. Si CAM2 no estuvo disponible, el guion no significa que el participante estuviera inmóvil."],
+    ["Movimiento y variabilidad", "CAM1 calcula el movimiento de cabeza como cambio angular entre detecciones, en grados (°). El desplazamiento del centro de hombros se divide por el ancho de hombros: es una distancia normalizada, sin unidad física. La desviación estándar conserva la unidad de cada señal. Las gráficas comparten tiempo y usan escalas verticales separadas. Compare encuadres y frecuencias de detección semejantes."],
+    ["Actividad motora global · CAM2", "Promedia desplazamientos de puntos corporales normalizados por el ancho de hombros entre detecciones. Se expresa en anchos de hombros; no en centímetros ni como porcentaje de hiperactividad. Si CAM2 no estuvo disponible, el guion no significa que el participante estuviera inmóvil."],
     ["Orientaciones tras distractores y latencia", "Cuenta las orientaciones asociadas temporalmente a un inicio registrado. El intervalo medio indica los milisegundos transcurridos hasta el desvío. La cercanía temporal por sí sola no explica el movimiento."]
   ],
   Cronología: [
-    ["Línea temporal y filtros", "El eje horizontal muestra tiempo desde el inicio de la sesión. El vertical muestra magnitud de movimiento. Compare picos de una misma serie y filtre por actividad o ronda antes de sacar conclusiones."],
+    ["Línea temporal y filtros", "Los paneles comparten el eje horizontal de tiempo desde el inicio de la sesión y el cursor. Cada señal tiene su propia unidad y escala vertical. Cabeza: grados; desplazamiento superior y actividad corporal: anchos de hombros entre detecciones. No compare alturas entre paneles. Filtre por escenario, actividad, condición, fase o ronda."],
     ["Marcadores e historial de eventos", "Las líneas verticales señalan inicios registrados de distractores. El historial agrupa sucesos como giros, cambios de postura y parpadeos. Un evento puede abarcar varias muestras."],
-    ["Integridad e interrupciones", "La gráfica y el CSV usan una selección que puede incluir práctica y pausas. El resumen utiliza la evaluación válida cuando hay marcas de fase. Se excluyen intentos interrumpidos identificables y episodios incompletos. Consulte el JSON para revisar el registro."]
+    ["Integridad e interrupciones", "La gráfica y el CSV usan una selección que puede incluir práctica y pausas. El resumen utiliza la evaluación válida cuando hay marcas de fase. Se excluyen intentos interrumpidos identificables y episodios incompletos. El JSON incluye sesión, resultados y eventos recibidos, pero sus muestras conductuales también son una selección. No es una copia completa de todos los registros originales."],
+    ["Resultados históricos sin marcas", "Una sesión puede conservar omisiones y otros resultados sin marcas compatibles de inicio o fin de ensayo. Se muestran sus cantidades sin inventar tiempos. Un filtro temporal solo puede aplicarse a las marcas existentes."],
+    ["Cantidad de observaciones", "La media, mediana y desviación estándar de aciertos usan las respuestas correctas con tiempo válido. El coeficiente de variación requiere al menos dos y media positiva. Se informa el número de objetivos u oportunidades. Con pocas observaciones interprete con cautela; no es un punto de corte clínico."]
   ],
   Distractores: [
     ["Condición prevista y ronda", "La ronda sin distractores sirve de referencia. Visual añade imagen, auditiva añade sonido y combinada reúne ambos. Compare dentro del mismo escenario y considere el orden, la práctica y el cansancio."],
@@ -41,8 +43,14 @@ const topics = {
 
 type Topic = keyof typeof topics;
 const normalize = (value: string) => value.toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "");
+type Library = (container: Element, group?: Topic, existing?: HTMLButtonElement) => void;
+const libraries = new WeakMap<Document, Library>();
 
 export function resultsLibrary(root: HTMLElement) {
+  const owner = root.ownerDocument;
+  const current = libraries.get(owner);
+  if (current) return current;
+  let opener: HTMLElement | null = null;
   const dialog = document.createElement("dialog");
   dialog.className = "resultsLibrary";
   dialog.setAttribute("aria-label","Biblioteca de indicadores");
@@ -82,8 +90,10 @@ export function resultsLibrary(root: HTMLElement) {
   input.oninput = () => { if (input.value.trim()) select.value = ""; render(); };
   select.onchange = () => { input.value = ""; render(); };
   dialog.querySelector("button")!.onclick = () => dialog.close();
-  root.append(dialog);
-  return (container: Element, group?: Topic, existing?: HTMLButtonElement) => {
+  dialog.addEventListener("close", () => {
+    if (opener?.isConnected) opener.focus();
+  });
+  const bind: Library = (container, group, existing) => {
     const button = existing ?? document.createElement("button");
     if (!existing) {
       button.type = "button";
@@ -93,12 +103,17 @@ export function resultsLibrary(root: HTMLElement) {
     }
     button.setAttribute("aria-haspopup","dialog");
     button.onclick = () => {
+      opener = button;
+      // A single document-level dialog survives section changes and report replacement.
+      if (!dialog.isConnected) owner.body.append(dialog);
       input.value = "";
       select.value = group ?? "";
       render();
-      dialog.showModal();
+      if (!dialog.open) dialog.showModal();
       input.focus();
     };
     if (!existing) container.append(button);
   };
+  libraries.set(owner, bind);
+  return bind;
 }
