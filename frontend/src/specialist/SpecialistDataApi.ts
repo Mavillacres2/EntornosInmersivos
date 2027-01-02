@@ -28,6 +28,8 @@ export interface SessionDetail extends SessionListItem {
 }
 
 export interface TimelineSample {
+  activityId?: string | null;
+  condition?: string | null;
   analysisPerformance?: {faceFps?:number; shoulderFps?:number; handFps?:number};
   attemptId?:string;
   activityState?:string|null;
@@ -42,6 +44,8 @@ export interface TimelineSample {
 }
 
 export interface TimelineEvent {
+  activityId?: string | null;
+  condition?: string | null;
   attemptId?: string;
   activityState?: string | null;
   elapsedMs: number;

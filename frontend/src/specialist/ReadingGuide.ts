@@ -12,6 +12,7 @@ export function readingGuide(summary: Record<string, unknown>, api: SpecialistDa
   const bodySource = (summary.posture as {source?:string} | undefined)?.source === "CAM2";
   const hasAngles = (summary.measurementVersions as string[] | undefined)?.includes("camera-quality-v3");
   const percentage = (n: number, d: number) => {
+    if (!Number.isFinite(n) || !Number.isFinite(d) || d <= 0 || n < 0 || n > d) return "—";
     const value = 100 * n / d;
     if (n > 0 && value < 0.01) return "menos de 0,01";
     if (n < d && value > 99.99) return "más de 99,99";
@@ -21,52 +22,56 @@ export function readingGuide(summary: Record<string, unknown>, api: SpecialistDa
   const section = document.createElement("section");
   section.className = "resultsBand qualityReport";
   const add = (tema: string, cantidad: number, total: number, text: string) => {
-    if (cantidad > 0 && cantidad <= total) {
+    if (Number.isFinite(cantidad) && Number.isFinite(total) && cantidad > 0 && total > 0 && cantidad <= total) {
       const index = issues.findIndex(issue => issue.tema === tema);
       if (index === -1) issues.push({ tema, cantidad, total, text });
       else if (cantidad / total > issues[index]!.cantidad / issues[index]!.total) issues[index] = { tema, cantidad, total, text };
     }
   };
-  if (quality && total > 0) {
-    const measured = summary.dataQuality as Counts;
-    const gauge = (title: string, count: number) => {
-      const percent = percentage(count,total);
-      return `<div><strong>${title}</strong><span>${count} / ${total} · ${percent} %</span><progress max="${total}" value="${count}" aria-label="${title}"></progress></div>`;
+  if (quality && Number.isFinite(total) && total > 0) {
+    const measured = (summary.dataQuality ?? {}) as Counts;
+    const valid = (value: unknown): number | null => typeof value === "number" && Number.isFinite(value) && value >= 0 && value <= total ? value : null;
+    const gauge = (title: string, value: unknown) => {
+      const count = valid(value);
+      return `<div><strong>${title}</strong><span>${count === null ? "Sin recuento disponible" : count + " / " + total + " · " + percentage(count,total) + " %"}</span>${count === null ? "" : `<progress max="${total}" value="${count}" aria-label="${title}"></progress>`}</div>`;
     };
-    const n = measured.headMeasuredSamples!;
-    const trunk = quality.trunkAvailable!;
-    const tiltCount = hasAngles && angle?.trunk ? angle.trunk.count : quality.trunkLean!;
-    examples.push((bodySource ? "CAM2" : "CAM1") + " · Se pudo estimar la inclinación en " + ratio(tiltCount, total) +
+    const n = valid(measured.headMeasuredSamples);
+    const trunk = valid(quality.trunkAvailable);
+    const tiltCount = valid(hasAngles && angle?.trunk ? angle.trunk.count : bodySource ? undefined : quality.trunkLean);
+    if (tiltCount !== null) examples.push((bodySource ? "CAM2" : "CAM1") + " · Se pudo estimar la inclinación en " + ratio(tiltCount, total) +
       " muestras. El porcentaje indica cobertura, no cuánto se inclinó la persona.");
     section.innerHTML = `<p class="specialistEyebrow">Calidad de la medición</p>
       <h3>¿Qué se pudo medir?</h3>
-      <div class="coverageGrid">${gauge("Orientación de cabeza", n)}
-      ${gauge("Movimiento de cabeza", quality.headMotion!)}
-      ${gauge("Tronco detectado", trunk)}
-      ${gauge("Movimiento de tronco", measured.trunkMeasuredSamples!)}
+      <div class="coverageGrid">${gauge("CAM1 · Orientación de cabeza", n)}
+      ${gauge("CAM1 · Movimiento de cabeza", quality.headMotion)}
+      ${gauge("CAM1 · Tronco superior detectado", trunk)}
+      ${gauge("CAM1 · Movimiento de tronco superior", measured.trunkMeasuredSamples)}
       ${gauge(bodySource ? "CAM2 · Inclinación de tronco" : "Inclinación de tronco", tiltCount)}${hasAngles && angle?.shoulders ? gauge("Ángulo de hombros", angle.shoulders.count) : ""}</div>`;
     const note = document.createElement("p");
     note.className = "qualityCaution";
-    const lines = [n ? `Se registró desvío de cabeza en ${quality.headDeviated} de ${n} orientaciones medidas.` : "Sin datos de orientación."];
-    if (quality.lowTrunk) lines.push(`Calidad baja en ${quality.lowTrunk} de ${trunk} detecciones de tronco.`);
-    if (trunk > 0 && !tiltCount) lines.push("El movimiento de hombros permite estimar desplazamiento, pero faltan referencias de cadera para medir la inclinación. Revise el encuadre antes de la siguiente sesión.");
+    const lines = [n !== null && n > 0 && valid(quality.headDeviated) !== null && quality.headDeviated! <= n ? `Se registró desvío de cabeza en ${quality.headDeviated} de ${n} orientaciones medidas.` : "Sin datos suficientes de orientación."];
+    if (trunk !== null && trunk > 0 && valid(quality.lowTrunk) !== null && quality.lowTrunk! <= trunk) lines.push(`Calidad baja en ${quality.lowTrunk} de ${trunk} detecciones de tronco superior de CAM1.`);
+    if (tiltCount === 0) lines.push(bodySource ? "CAM2 no aportó mediciones de inclinación. Las detecciones de hombros de CAM1 no las sustituyen. Revise la cámara corporal y la visibilidad de las caderas." : "El movimiento de hombros permite estimar desplazamiento, pero faltan referencias de cadera para medir la inclinación. Revise el encuadre antes de la siguiente sesión.");
     if (tiltCount === 1) lines.push("Solo se obtuvo una muestra de inclinación. No permite evaluar cambios de postura. Compruebe que ambas caderas permanezcan visibles junto con la cabeza y los hombros.");
     if (hasAngles && angle) {
       for (const [key, label] of [["trunk","Desviación del tronco respecto a la vertical"],["shoulders","Desnivel de hombros respecto a la horizontal"]] as const) {
         const data = angle[key];
-        if (data && data.count > 1 && data.mean != null) {
+        if (data && data.count > 1 && data.count <= total && data.mean != null && Number.isFinite(data.mean)) {
           lines.push(label + " en la imagen · " + data.mean.toLocaleString("es-EC",{maximumFractionDigits:1}) +
             "° en promedio absoluto sobre " + data.count + " muestras válidas.");
         }
       }
-      if (tiltCount > 1 && tiltCount < total) lines.push("La media solo describe los momentos con eje visible. Para mejorar la cobertura encuadre hombros y caderas en la cámara corporal.");
+      if (tiltCount !== null && tiltCount > 1 && tiltCount < total) lines.push("La media solo describe los momentos con eje visible. Para mejorar la cobertura encuadre hombros y caderas en la cámara corporal.");
     }
-    if (!trunk) lines.push("Sin detecciones de tronco. Compruebe que ambos hombros estén visibles.");
+    if (trunk === 0) lines.push("Sin detecciones de tronco superior de CAM1. Compruebe que ambos hombros estén visibles.");
+    lines.push("Las coberturas anteriores usan el total de muestras almacenadas. La calidad baja usa únicamente detecciones válidas de CAM1; una muestra ausente no es un movimiento igual a cero.");
     note.textContent = lines.join(" ");
     section.append(note);
-    add("cobertura",total-n,total,"La orientación solo se calcula con detecciones válidas. Revise los intervalos sin medición.");
+    if (n !== null) add("cobertura",total-n,total,"CAM1 · Sobre el total de muestras de evaluación. La orientación solo se calcula con detecciones válidas. Revise los intervalos sin medición.");
     const reference = bodySource ? total : trunk;
-    add("inclinacion",reference-tiltCount,reference,"Revise la visibilidad de ambas caderas. Una medición de hombros no permite por sí sola evaluar inclinación.");
+    if (reference !== null && tiltCount !== null && tiltCount <= reference) add("inclinacion",reference-tiltCount,reference,
+      (bodySource ? "CAM2 · Muestras sin medición sobre el total de muestras de evaluación. " : "CAM1 · Detecciones sin inclinación sobre las detecciones válidas de tronco superior. ") +
+      "Revise la visibilidad de ambas caderas. Una medición de hombros no permite por sí sola evaluar inclinación.");
   }
 
   function activity(name: string, entries: [string, number | null, string?][]) {
@@ -124,7 +129,7 @@ export function readingGuide(summary: Record<string, unknown>, api: SpecialistDa
     title.textContent = "Qué revisar antes de interpretar";
     const list = document.createElement("ul");
     const names: Record<string,string> = {
-      inclinacion:"Detecciones de tronco sin inclinación", exposicion:"Distractores sin inicio registrado",
+      inclinacion:"Mediciones de inclinación ausentes", exposicion:"Distractores sin inicio registrado",
       cobertura:"Muestras sin orientación", omisiones:"Respuestas omitidas", comisiones:"Respuestas durante la espera",
       seleccion:"Elecciones incorrectas", demoras:"Aciertos prolongados"
     };
